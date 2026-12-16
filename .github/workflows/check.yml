@@ -1,10 +1,8 @@
 name: Check
 
-# Everything here must pass before a release: deploy.yml calls this workflow.
+# Runs only when deploy.yml calls it: for a release tag, before publishing, or for
+# a rehearsal started by hand. A push to main does not start anything.
 on:
-  push:
-    branches: [main]
-  pull_request:
   workflow_call:
 
 permissions:

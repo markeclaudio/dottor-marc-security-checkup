@@ -21,8 +21,8 @@ This repository is the source. Do not commit to the WordPress.org SVN by hand: t
 
 1. Update the version in the plugin header, in `DMSC_VERSION` and in `Stable tag`, and add the changelog entry to `readme.txt`.
 2. Run the checks (see below).
-3. Push to `main` and wait for the checks.
-4. Optional: run the *Deploy to WordPress.org* workflow by hand. It is a rehearsal that lists the changes without publishing.
+3. Push to `main`. It does not start any workflow.
+4. Optional: run the *Deploy to WordPress.org* workflow by hand. It is a rehearsal that runs every check and lists the changes without publishing.
 5. Push the tag `staging-v` followed by the version:
 
    ```

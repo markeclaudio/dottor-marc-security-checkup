@@ -11,7 +11,7 @@ This repository is public: never write passwords, tokens, customer names or e-ma
 - `dottor-marc-security-checkup/`: the plugin. Everything in this folder is shipped to users, so no notes, tests or tooling here.
 - `.wordpress-org/`: icons, banners and screenshots of the plugin page.
 - `tests/`: PHPUnit tests on a real WordPress.
-- `bin/`: checks. `.github/workflows/`: the same checks on every push, and the release.
+- `bin/`: checks. `.github/workflows/`: the release, which runs the same checks first. A push to `main` starts nothing.
 
 There is no build step and no npm. Composer installs only development tools: `vendor/` and `.wordpress/` are not committed and not shipped.
 
@@ -98,7 +98,7 @@ Pushing a tag such as `staging-v1.0.5` publishes version 1.0.5 on WordPress.org,
 1. Update the version in the plugin header, in `DMSC_VERSION` and in `Stable tag`, and add the changelog entry in `readme.txt`.
 2. Change `Tested up to` only after trying the plugin on that WordPress version.
 3. Run all the checks above and push to `main`.
-4. Optional rehearsal, which publishes nothing: `gh workflow run deploy.yml`.
+4. Optional rehearsal, which runs every check and publishes nothing: `gh workflow run deploy.yml`.
 5. Tag and push the tag.
 
 - Never commit to the WordPress.org SVN by hand: the next release overwrites it.
