@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Checks that the version is the same everywhere before a release.
-# Usage: bash bin/check-version.sh [tag]
+# Usage: bash bin/check-version.sh [tag]   (the tag of 1.0.5 is staging-v1.0.5)
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
@@ -26,7 +26,7 @@ grep -qxF "= $header =" "$readme" || fail "the readme has no changelog entry for
 
 if [[ $# -gt 0 ]]; then
 	echo "Git tag:       $1"
-	[[ "$1" == "$header" ]] || fail "the git tag differs from the plugin header"
+	[[ "$1" == "staging-v$header" ]] || fail "the git tag must be staging-v$header"
 fi
 
 [[ $errors -eq 0 ]] || exit 1

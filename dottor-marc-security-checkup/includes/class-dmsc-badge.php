@@ -12,6 +12,9 @@
 
 defined( 'ABSPATH' ) || exit;
 
+/**
+ * Optional badge in the footer.
+ */
 class DMSC_Badge {
 
 	const VALID_FOR = 30 * DAY_IN_SECONDS;

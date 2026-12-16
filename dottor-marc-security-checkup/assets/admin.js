@@ -1,4 +1,4 @@
-/* Dottor Marc Security Checkup: runs the checkup one step per request. */
+/* Dottor Marc Security Checkup: runs the checkup one step per request, applies the fixes. */
 ( function () {
 	'use strict';
 
@@ -31,6 +31,48 @@
 		label.textContent = dmscData.i18n.error;
 		button.disabled = false;
 	}
+
+	document.querySelectorAll( '.dmsc-apply' ).forEach( function ( apply ) {
+		var finding = apply.closest( '.dmsc-finding' );
+		var message = finding.querySelector( '.dmsc-message' );
+
+		apply.addEventListener( 'click', function () {
+			var chosen = finding.querySelectorAll( '.dmsc-item:checked' );
+			var details = finding.querySelector( 'details' );
+			if ( '1' === apply.dataset.choose && ! chosen.length ) {
+				if ( details ) {
+					details.open = true;
+				}
+				message.textContent = dmscData.i18n.select;
+				return;
+			}
+			if ( ! window.confirm( apply.dataset.confirm ) ) {
+				return;
+			}
+			var body = new URLSearchParams( { action: 'dmsc_fix', nonce: dmscData.fix, id: apply.dataset.id } );
+			chosen.forEach( function ( item ) {
+				body.append( 'items[]', item.value );
+			} );
+			apply.disabled = true;
+			message.textContent = dmscData.i18n.fixing;
+			fetch( dmscData.ajax, { method: 'POST', credentials: 'same-origin', body: body } )
+				.then( function ( r ) {
+					return r.json();
+				} )
+				.then( function ( j ) {
+					if ( j && j.success ) {
+						window.location.reload();
+						return;
+					}
+					message.textContent = j && j.data && j.data.message ? j.data.message : dmscData.i18n.failed;
+					apply.disabled = false;
+				} )
+				.catch( function () {
+					message.textContent = dmscData.i18n.failed;
+					apply.disabled = false;
+				} );
+		} );
+	} );
 
 	button.addEventListener( 'click', function () {
 		button.disabled = true;

@@ -7,7 +7,7 @@
 
 defined( 'WP_UNINSTALL_PLUGIN' ) || exit;
 
-foreach ( array( 'dmsc_settings', 'dmsc_report', 'dmsc_last_verified', 'dmsc_nonces' ) as $dmsc_option ) {
+foreach ( array( 'dmsc_settings', 'dmsc_protections', 'dmsc_report', 'dmsc_last_verified', 'dmsc_nonces' ) as $dmsc_option ) {
 	delete_option( $dmsc_option );
 }
 delete_transient( 'dmsc_rate' );

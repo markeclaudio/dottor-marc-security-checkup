@@ -13,6 +13,9 @@
 
 defined( 'ABSPATH' ) || exit;
 
+/**
+ * Checks on roles, capabilities and administrators.
+ */
 class DMSC_Users {
 
 	/**
@@ -112,6 +115,7 @@ class DMSC_Users {
 					)
 					: __( 'Plugins add capabilities when activated and do not remove them when deactivated: they stay with every user of this role.', 'dottor-marc-security-checkup' ),
 				__( 'Remove the capabilities that belong to plugins you no longer use, with a role editor plugin or WP-CLI (wp cap remove).', 'dottor-marc-security-checkup' ),
+				$added,
 				$added
 			);
 		}
@@ -165,6 +169,7 @@ class DMSC_Users {
 
 		// 3. Capabilities granted to single users, outside their roles.
 		$per_user = array();
+		$ids      = array();
 		$severe   = false;
 		$users    = get_users(
 			array(
@@ -175,12 +180,7 @@ class DMSC_Users {
 		);
 		foreach ( $users as $u ) {
 			$user   = new WP_User( $u->ID );
-			$direct = array();
-			foreach ( $user->caps as $cap => $grant ) {
-				if ( $grant && ! isset( $roles[ $cap ] ) ) {
-					$direct[] = $cap;
-				}
-			}
+			$direct = self::direct_caps( $user );
 			if ( ! $direct ) {
 				continue;
 			}
@@ -188,6 +188,7 @@ class DMSC_Users {
 			if ( $danger && ! in_array( 'administrator', $user->roles, true ) ) {
 				$severe = true;
 			}
+			$ids[]      = $u->ID;
 			$per_user[] = sprintf(
 				/* translators: 1: user login, 2: number of capabilities, 3: roles. */
 				__( '%1$s: %2$d capabilities of its own (roles: %3$s)', 'dottor-marc-security-checkup' ),
@@ -204,7 +205,8 @@ class DMSC_Users {
 				__( 'Users with capabilities of their own, outside their role', 'dottor-marc-security-checkup' ),
 				__( 'Plugins sometimes write capabilities straight into a user. They are not visible in the user screen and survive a change of role: a demoted user keeps them.', 'dottor-marc-security-checkup' ),
 				__( 'Remove them with WP-CLI (wp user remove-cap) or a role editor plugin.', 'dottor-marc-security-checkup' ),
-				$per_user
+				$per_user,
+				$ids
 			);
 		}
 
@@ -274,6 +276,23 @@ class DMSC_Users {
 		}
 
 		return $findings;
+	}
+
+	/**
+	 * Capabilities written straight into a user, outside the roles.
+	 *
+	 * @param WP_User $user User.
+	 * @return array
+	 */
+	public static function direct_caps( $user ) {
+		$roles  = wp_roles()->roles;
+		$direct = array();
+		foreach ( $user->caps as $cap => $grant ) {
+			if ( $grant && ! isset( $roles[ $cap ] ) ) {
+				$direct[] = $cap;
+			}
+		}
+		return $direct;
 	}
 
 	/**

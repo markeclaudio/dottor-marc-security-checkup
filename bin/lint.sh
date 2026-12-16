@@ -7,7 +7,7 @@ errors=0
 count=0
 while IFS= read -r -d '' file; do
 	count=$((count + 1))
-	php -l "$file" > /dev/null || { echo "ERROR: $file" >&2; errors=1; }
+	php -l "$file" < /dev/null > /dev/null || { echo "ERROR: $file" >&2; errors=1; }
 done < <(find dottor-marc-security-checkup -name '*.php' -print0)
 
 [[ $count -gt 0 ]] || { echo "ERROR: no PHP files found" >&2; exit 1; }

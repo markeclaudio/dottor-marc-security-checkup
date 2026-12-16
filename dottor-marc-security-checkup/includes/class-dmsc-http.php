@@ -14,14 +14,17 @@
 
 defined( 'ABSPATH' ) || exit;
 
+/**
+ * Requests of the site to itself.
+ */
 class DMSC_Http {
 
 	/**
-	 * Cached result of the loopback test.
+	 * Cached answer of the home page: status code, 0 when there was none.
 	 *
-	 * @var bool|null
+	 * @var int|null
 	 */
-	private static $loopback = null;
+	private static $home = null;
 
 	/**
 	 * Request arguments for an anonymous visitor: no cookies, no redirects.
@@ -67,16 +70,71 @@ class DMSC_Http {
 	}
 
 	/**
-	 * Whether the site can request its own home page.
+	 * Status code of the home page requested by the site itself, 0 if it
+	 * could not be requested.
+	 *
+	 * @return int
+	 */
+	private static function home_code() {
+		if ( null === self::$home ) {
+			self::$home = (int) wp_remote_retrieve_response_code( self::get( home_url( '/' ) ) );
+		}
+		return self::$home;
+	}
+
+	/**
+	 * Whether the site can send requests to itself. The answer may still be a
+	 * refusal: see conclusive() before reporting a pass.
 	 *
 	 * @return bool
 	 */
 	public static function loopback_ok() {
-		if ( null === self::$loopback ) {
-			$r              = self::get( home_url( '/' ) );
-			self::$loopback = ! is_wp_error( $r ) && wp_remote_retrieve_response_code( $r ) > 0;
+		return self::home_code() > 0;
+	}
+
+	/**
+	 * Whether a response proves that something is NOT reachable.
+	 *
+	 * What a response shows is always a fact, but its absence proves nothing
+	 * when the request failed (time-out, server error, too many requests),
+	 * when it was only sent to the same address with another scheme or host
+	 * name, or when the home page itself is refused: then a firewall is
+	 * answering the site differently from any other visitor.
+	 *
+	 * @param array|WP_Error $response Response.
+	 * @param string         $url      Requested URL.
+	 * @return bool
+	 */
+	public static function conclusive( $response, $url ) {
+		foreach ( array( self::home_code(), (int) wp_remote_retrieve_response_code( $response ) ) as $code ) {
+			if ( 0 === $code || 429 === $code || $code >= 500 ) {
+				return false;
+			}
 		}
-		return self::$loopback;
+		if ( in_array( self::home_code(), array( 401, 403, 407 ), true ) ) {
+			return false;
+		}
+		$location = wp_remote_retrieve_header( $response, 'location' );
+		if ( is_array( $location ) ) {
+			$location = end( $location );
+		}
+		return ! $location || ! self::same_address( $location, $url );
+	}
+
+	/**
+	 * Whether two URLs differ at most in scheme and host name.
+	 *
+	 * @param string $a URL.
+	 * @param string $b URL.
+	 * @return bool
+	 */
+	private static function same_address( $a, $b ) {
+		$address = static function ( $url ) {
+			$p = wp_parse_url( $url );
+			$p = is_array( $p ) ? $p : array();
+			return ( isset( $p['path'] ) ? $p['path'] : '/' ) . '?' . ( isset( $p['query'] ) ? $p['query'] : '' );
+		};
+		return $address( $a ) === $address( $b );
 	}
 
 	/**
@@ -85,15 +143,25 @@ class DMSC_Http {
 	 * @param string $id      Machine id.
 	 * @param string $section Section.
 	 * @param string $what    What could not be checked.
+	 * @param string $why     Reason, if it is not that requests are blocked.
 	 * @return array
 	 */
-	public static function unknown( $id, $section, $what ) {
+	public static function unknown( $id, $section, $what, $why = '' ) {
 		return DMSC_Report::finding(
 			$id,
 			$section,
 			'unknown',
 			$what,
-			__( 'The site cannot send requests to itself (the host or a firewall blocks them), so this check cannot run from here. It is not a pass: it has to be verified from outside.', 'dottor-marc-security-checkup' )
+			'' !== $why ? $why : __( 'The site cannot send requests to itself (the host or a firewall blocks them), so this check cannot run from here. It is not a pass: it has to be verified from outside.', 'dottor-marc-security-checkup' )
 		);
+	}
+
+	/**
+	 * Reason for a check that started but got answers that prove nothing.
+	 *
+	 * @return string
+	 */
+	public static function inconclusive_reason() {
+		return __( 'Some requests of the site to itself got no usable answer (time-out, server error, refused or redirected request), so this check could not be completed from here. It is not a pass: it has to be verified from outside.', 'dottor-marc-security-checkup' );
 	}
 }

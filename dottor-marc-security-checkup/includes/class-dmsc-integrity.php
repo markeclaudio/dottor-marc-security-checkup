@@ -11,12 +11,20 @@
 
 defined( 'ABSPATH' ) || exit;
 
+/**
+ * Checks on versions and on core and plugin files.
+ */
 class DMSC_Integrity {
 
 	/**
 	 * Extensions that the web server may execute.
 	 */
 	const EXECUTABLE = '/\.(php\d?|phtml|phar|inc|pht)$/i';
+
+	/**
+	 * PHP files of the site root that do not come with WordPress but are expected.
+	 */
+	const KNOWN_ROOT = array( 'wp-config.php', 'wordfence-waf.php' );
 
 	/**
 	 * PHP branches and the end of their security support (php.net).
@@ -63,12 +71,18 @@ class DMSC_Integrity {
 		// neither the site language nor English.
 		$english  = 'en_US' !== get_locale() ? self::core_checksums( 'en_US' ) : null;
 		$modified = array();
+		$missing  = array();
 		foreach ( $checksums as $path => $md5 ) {
 			if ( 0 === strpos( $path, 'wp-content/' ) ) {
 				continue; // Themes and plugins shipped with core change legitimately.
 			}
 			$file = ABSPATH . $path;
 			if ( ! is_file( $file ) ) {
+				// Files of the root and install.php are often deleted on purpose,
+				// files only in the localized package may never have been there.
+				if ( preg_match( '#^wp-(admin|includes)/#', $path ) && 'wp-admin/install.php' !== $path && ( ! $english || isset( $english[ $path ] ) ) ) {
+					$missing[] = $path;
+				}
 				continue;
 			}
 			$actual = md5_file( $file );
@@ -93,6 +107,18 @@ class DMSC_Integrity {
 			);
 		}
 
+		if ( $missing ) {
+			$findings[] = DMSC_Report::finding(
+				'core-missing',
+				'integrity',
+				'medium',
+				__( 'WordPress core files are missing', 'dottor-marc-security-checkup' ),
+				__( 'These files are part of the official release but are not on the site: an update may have been interrupted, or someone deleted them.', 'dottor-marc-security-checkup' ),
+				__( 'Reinstall WordPress from Dashboard > Updates ("Re-install").', 'dottor-marc-security-checkup' ),
+				$missing
+			);
+		}
+
 		// Files that are not part of WordPress inside wp-admin and wp-includes.
 		$extra = array();
 		foreach ( array( 'wp-admin', 'wp-includes' ) as $dir ) {
@@ -112,16 +138,16 @@ class DMSC_Integrity {
 				__( 'Unknown PHP files inside wp-admin or wp-includes', 'dottor-marc-security-checkup' ),
 				__( 'WordPress never puts these files there and no plugin should. Hiding a backdoor among core files is a common technique.', 'dottor-marc-security-checkup' ),
 				__( 'Check each file: if nobody knows where it comes from, investigate it as a possible compromise.', 'dottor-marc-security-checkup' ),
-				array_values( $extra_exec )
+				array_values( $extra_exec ),
+				array_map( array( __CLASS__, 'core_path' ), array_values( $extra_exec ) )
 			);
 		}
 
 		// PHP files in the root that are not part of WordPress.
-		$known_root = array( 'wp-config.php', 'wordfence-waf.php' );
 		$root_extra = array();
 		foreach ( (array) glob( ABSPATH . '*.php' ) as $file ) {
 			$name = basename( $file );
-			if ( ! isset( $checksums[ $name ] ) && ! in_array( $name, $known_root, true ) ) {
+			if ( ! isset( $checksums[ $name ] ) && ! in_array( $name, self::KNOWN_ROOT, true ) ) {
 				$root_extra[] = $name;
 			}
 		}
@@ -133,11 +159,12 @@ class DMSC_Integrity {
 				__( 'PHP files in the site root that are not part of WordPress', 'dottor-marc-security-checkup' ),
 				__( 'They may be legitimate (hosting tools, verification files) but they are also where uploaded web shells usually end up.', 'dottor-marc-security-checkup' ),
 				__( 'Make sure you know what each file is for and remove the ones nobody uses.', 'dottor-marc-security-checkup' ),
-				$root_extra
+				$root_extra,
+				array_map( array( __CLASS__, 'core_path' ), $root_extra )
 			);
 		}
 
-		if ( ! $modified && ! $extra_exec ) {
+		if ( ! $modified && ! $missing && ! $extra_exec ) {
 			$findings[] = DMSC_Report::finding(
 				'core-ok',
 				'integrity',
@@ -150,6 +177,32 @@ class DMSC_Integrity {
 			);
 		}
 		return $findings;
+	}
+
+	/**
+	 * Absolute path of a file relative to the site root.
+	 *
+	 * @param string $path Relative path.
+	 * @return string
+	 */
+	private static function core_path( $path ) {
+		return wp_normalize_path( ABSPATH . $path );
+	}
+
+	/**
+	 * Whether a file is, now, PHP that does not belong to WordPress, in
+	 * wp-admin, in wp-includes or directly in the site root.
+	 *
+	 * @param string $path Path relative to the site root.
+	 * @return bool False also when the official list is not available.
+	 */
+	public static function is_unknown_php( $path ) {
+		if ( ! preg_match( '#^(wp-(admin|includes)/.+|[^/]+)$#', $path ) || ! preg_match( self::EXECUTABLE, $path ) || in_array( $path, self::KNOWN_ROOT, true ) ) {
+			return false;
+		}
+		$checksums = self::core_checksums();
+		$english   = self::core_checksums( 'en_US' );
+		return $checksums && $english && ! isset( $checksums[ $path ] ) && ! isset( $english[ $path ] );
 	}
 
 	/**
@@ -170,18 +223,30 @@ class DMSC_Integrity {
 		$slug    = DMSC_Inventory::plugin_slug( $file );
 		$version = $data['Version'];
 		$sums    = self::plugin_checksums( $slug, $version );
+		$title   = sprintf(
+			/* translators: 1: plugin name, 2: version. */
+			__( '%1$s %2$s: integrity not verifiable', 'dottor-marc-security-checkup' ),
+			$data['Name'],
+			$version
+		);
+		if ( false === $sums ) {
+			return array(
+				DMSC_Report::finding(
+					'plugin-not-verifiable:' . $slug,
+					'integrity',
+					'unknown',
+					$title,
+					__( 'The official checksums could not be downloaded from wordpress.org (the site may not reach the internet, or this version is not an official release).', 'dottor-marc-security-checkup' )
+				),
+			);
+		}
 		if ( null === $sums ) {
 			return array(
 				DMSC_Report::finding(
 					'plugin-not-verifiable:' . $slug,
 					'integrity',
 					'info',
-					sprintf(
-						/* translators: 1: plugin name, 2: version. */
-						__( '%1$s %2$s: integrity not verifiable', 'dottor-marc-security-checkup' ),
-						$data['Name'],
-						$version
-					),
+					$title,
 					__( 'No official checksums for this plugin and version: it is not hosted on wordpress.org (premium or custom plugin) or this version is not published there.', 'dottor-marc-security-checkup' )
 				),
 			);
@@ -341,8 +406,8 @@ class DMSC_Integrity {
 			);
 		}
 
-		$auto  = (array) get_site_option( 'auto_update_plugins', array() );
-		$total = count( $inv['plugins'] );
+		$auto       = (array) get_site_option( 'auto_update_plugins', array() );
+		$total      = count( $inv['plugins'] );
 		$findings[] = DMSC_Report::finding(
 			'autoupdate-plugins',
 			'integrity',
@@ -361,13 +426,14 @@ class DMSC_Integrity {
 	/**
 	 * Official core checksums, cached for a day.
 	 *
+	 * @param string|null $locale Locale, null for the language of the site.
 	 * @return array|null path => md5
 	 */
 	private static function core_checksums( $locale = null ) {
 		global $wp_version;
 		$locale = $locale ? $locale : ( get_locale() ? get_locale() : 'en_US' );
 		$key    = 'dmsc_core_cs_' . md5( $wp_version . $locale );
-		$sums = get_transient( $key );
+		$sums   = get_transient( $key );
 		if ( is_array( $sums ) ) {
 			return $sums;
 		}
@@ -388,7 +454,7 @@ class DMSC_Integrity {
 	 *
 	 * @param string $slug    Plugin slug.
 	 * @param string $version Version.
-	 * @return array|null path => list of accepted md5, or null if not on wordpress.org.
+	 * @return array|null|false path => list of accepted md5, null if not on wordpress.org, false if the download failed.
 	 */
 	public static function plugin_checksums( $slug, $version ) {
 		$key    = 'dmsc_plugin_cs_' . md5( $slug . '|' . $version );
@@ -396,23 +462,22 @@ class DMSC_Integrity {
 		if ( is_array( $cached ) ) {
 			return $cached['files'];
 		}
-		$url = sprintf(
+		$url   = sprintf(
 			'https://downloads.wordpress.org/plugin-checksums/%s/%s.json',
 			rawurlencode( $slug ),
 			rawurlencode( $version )
 		);
-		$r   = wp_remote_get( $url, array( 'timeout' => 15 ) );
-		if ( is_wp_error( $r ) ) {
-			return null; // Network error: not cached, retried next time.
-		}
+		$r     = wp_remote_get( $url, array( 'timeout' => 15 ) );
+		$code  = wp_remote_retrieve_response_code( $r );
 		$files = null;
-		if ( 200 === wp_remote_retrieve_response_code( $r ) ) {
-			$body = json_decode( wp_remote_retrieve_body( $r ), true );
-			if ( isset( $body['files'] ) && is_array( $body['files'] ) ) {
-				$files = array();
-				foreach ( $body['files'] as $path => $h ) {
-					$files[ $path ] = isset( $h['md5'] ) ? array_values( (array) $h['md5'] ) : array();
-				}
+		if ( 404 !== $code ) {
+			$body = 200 === $code ? json_decode( wp_remote_retrieve_body( $r ), true ) : null;
+			if ( empty( $body['files'] ) || ! is_array( $body['files'] ) ) {
+				return false; // Failed download: not cached, retried next time.
+			}
+			$files = array();
+			foreach ( $body['files'] as $path => $h ) {
+				$files[ $path ] = isset( $h['md5'] ) ? array_values( (array) $h['md5'] ) : array();
 			}
 		}
 		set_transient( $key, array( 'files' => $files ), DAY_IN_SECONDS );

@@ -26,3 +26,4 @@
 .dmsc .dmsc-table { max-width: 980px; margin-top: 12px; }
 .dmsc .dmsc-table th { width: 220px; }
 .dmsc .dmsc-box { max-width: 980px; margin-top: 28px; padding: 4px 16px; background: #f6f7f7; border: 1px solid #dcdcde; }
+.dmsc .dmsc-actions .dmsc-message { margin-left: 8px; }

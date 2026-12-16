@@ -12,3 +12,8 @@ desktop.ini
 *.log
 .env
 .env.*
+
+# Development tools, WordPress for the tests
+/vendor/
+/.wordpress/
+.phpunit.result.cache

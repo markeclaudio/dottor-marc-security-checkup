@@ -17,6 +17,9 @@
 
 defined( 'ABSPATH' ) || exit;
 
+/**
+ * Checks on the files served to visitors.
+ */
 class DMSC_Files {
 
 	/**
@@ -35,6 +38,26 @@ class DMSC_Files {
 	const BIG = 1048576;
 
 	/**
+	 * Secret files that can be deleted from the report. Not .env, .git and
+	 * .svn: the site or its deployment may depend on them.
+	 */
+	const REMOVABLE_SECRETS = array( '.DS_Store', 'wp-config.php.bak', 'wp-config.php~', 'wp-config.php.old', 'wp-config.php.save', 'wp-config.php.orig', 'wp-config.bak', '.wp-config.php.swp' );
+
+	/**
+	 * Requests whose answer proves nothing.
+	 *
+	 * @var int
+	 */
+	private static $inconclusive = 0;
+
+	/**
+	 * Whether the search stopped at MAX_VISIT.
+	 *
+	 * @var bool
+	 */
+	private static $partial = false;
+
+	/**
 	 * Runs the checks.
 	 *
 	 * @return array Findings.
@@ -43,11 +66,32 @@ class DMSC_Files {
 		if ( ! DMSC_Http::loopback_ok() ) {
 			return array( DMSC_Http::unknown( 'files-unknown', 'files', __( 'Exposed files not verifiable', 'dottor-marc-security-checkup' ) ) );
 		}
-		return array_merge( self::fixed_urls(), self::directory_listing(), self::candidates() );
+		self::$inconclusive = 0;
+		self::$partial      = false;
+
+		$candidates = self::candidates();
+		$findings   = array_merge( self::fixed_urls(), self::directory_listing(), $candidates );
+		$reasons    = array();
+		if ( self::$inconclusive ) {
+			$reasons[] = DMSC_Http::inconclusive_reason();
+		}
+		if ( self::$partial ) {
+			$reasons[] = sprintf(
+				/* translators: %d: number of files examined. */
+				__( 'The site has too many files: the search stopped after %d, the others were not examined.', 'dottor-marc-security-checkup' ),
+				self::MAX_VISIT
+			);
+		}
+		if ( $reasons ) {
+			$findings[] = DMSC_Http::unknown( 'files-unknown', 'files', __( 'Exposed files not verifiable', 'dottor-marc-security-checkup' ), implode( ' ', $reasons ) );
+		} elseif ( ! $candidates ) {
+			$findings[] = DMSC_Report::finding( 'files-ok', 'files', 'ok', __( 'No backup, log or archive is served', 'dottor-marc-security-checkup' ) );
+		}
+		return $findings;
 	}
 
 	/**
-	 * readme.html, license.txt, .git, .env.
+	 * Files with a fixed name: readme.html, license.txt, .git, .env.
 	 *
 	 * @return array
 	 */
@@ -68,12 +112,13 @@ class DMSC_Files {
 				__( 'readme.html or license.txt are served', 'dottor-marc-security-checkup' ),
 				__( 'They tell anyone that the site runs WordPress and help guess its version.', 'dottor-marc-security-checkup' ),
 				__( 'Delete them (they come back with each update) or block them on the web server.', 'dottor-marc-security-checkup' ),
-				$version
+				$version,
+				array_map( array( __CLASS__, 'root_file' ), $version )
 			);
 		}
 
 		$secrets = array();
-		foreach ( array( '.git/HEAD', '.git/config', '.env', '.svn/entries', '.DS_Store', 'wp-config.php.bak', 'wp-config.php~', 'wp-config.php.old', 'wp-config.php.save', 'wp-config.php.orig', 'wp-config.bak', '.wp-config.php.swp' ) as $name ) {
+		foreach ( array_merge( array( '.git/HEAD', '.git/config', '.env', '.svn/entries' ), self::REMOVABLE_SECRETS ) as $name ) {
 			if ( self::served( site_url( $name ), true ) ) {
 				$secrets[] = $name;
 			}
@@ -86,10 +131,48 @@ class DMSC_Files {
 				__( 'Configuration or source control files are served to anyone', 'dottor-marc-security-checkup' ),
 				__( 'A copy of wp-config.php gives the database password; a .git folder gives the whole source code and its history; .env usually contains passwords and API keys.', 'dottor-marc-security-checkup' ),
 				__( 'Remove them from the web root now, then change every password they contain.', 'dottor-marc-security-checkup' ),
-				$secrets
+				$secrets,
+				array_map(
+					static function ( $name ) {
+						return in_array( $name, self::REMOVABLE_SECRETS, true ) ? self::root_file( $name ) : '';
+					},
+					$secrets
+				)
 			);
 		}
 		return $findings;
+	}
+
+	/**
+	 * Path of a file of the site root, empty if it is served from elsewhere.
+	 *
+	 * @param string $name File name.
+	 * @return string
+	 */
+	private static function root_file( $name ) {
+		$path = wp_normalize_path( ABSPATH . $name );
+		return is_file( $path ) ? $path : '';
+	}
+
+	/**
+	 * Whether a file is, now, a suspicious file of a type inside the folders
+	 * this class scans.
+	 *
+	 * @param string $real Real path, normalized.
+	 * @param string $type Type: backup, log or archive.
+	 * @return bool
+	 */
+	public static function is_candidate( $real, $type ) {
+		if ( self::classify( basename( $real ), (int) filesize( $real ) ) !== $type ) {
+			return false;
+		}
+		foreach ( self::scan_roots() as $root ) {
+			$dir = trailingslashit( wp_normalize_path( (string) realpath( $root[0] ) ) );
+			if ( '/' !== $dir && 0 === strpos( $real, $dir ) && ( $root[1] || dirname( $real ) === untrailingslashit( $dir ) ) ) {
+				return true;
+			}
+		}
+		return false;
 	}
 
 	/**
@@ -114,6 +197,8 @@ class DMSC_Files {
 			$r = DMSC_Http::get( $url, array( 'limit_response_size' => 8192 ) );
 			if ( 200 === wp_remote_retrieve_response_code( $r ) && preg_match( '/<title>\s*Index of|<h1>\s*Index of|Directory listing for/i', wp_remote_retrieve_body( $r ) ) ) {
 				$listed[] = wp_make_link_relative( $url );
+			} elseif ( ! DMSC_Http::conclusive( $r, $url ) ) {
+				++self::$inconclusive;
 			}
 		}
 		if ( ! $listed ) {
@@ -146,18 +231,22 @@ class DMSC_Files {
 			'log'     => array(),
 			'archive' => array(),
 		);
+		$paths  = $groups;
 		$sizes  = array_fill_keys( array_keys( $groups ), 0 );
 		$public = array();
+		$copies = array();
 
 		foreach ( $probe as $c ) {
 			if ( 'backup' === $c['type'] && self::is_public_plugin_copy( $c['path'] ) ) {
 				$public[] = $c['rel'];
+				$copies[] = $c['path'];
 				continue;
 			}
 			if ( ! self::served( $c['url'] ) ) {
 				continue;
 			}
 			$groups[ $c['type'] ][] = sprintf( '%s (%s)', $c['rel'], size_format( $c['size'] ) );
+			$paths[ $c['type'] ][]  = $c['path'];
 			$sizes[ $c['type'] ]   += $c['size'];
 		}
 
@@ -194,7 +283,8 @@ class DMSC_Files {
 					size_format( $sizes[ $type ] )
 				),
 				__( 'Delete them or move them outside the web root. Changing permissions does not help: the web server owns the files.', 'dottor-marc-security-checkup' ),
-				$items
+				$items,
+				$paths[ $type ]
 			);
 		}
 		if ( $public ) {
@@ -205,7 +295,8 @@ class DMSC_Files {
 				__( 'Backup copies identical to public plugin files', 'dottor-marc-security-checkup' ),
 				__( 'Their content is already published on wordpress.org, so they reveal nothing. They can be deleted anyway.', 'dottor-marc-security-checkup' ),
 				'',
-				$public
+				$public,
+				$copies
 			);
 		}
 		if ( count( $found ) > self::MAX_PROBES ) {
@@ -222,9 +313,6 @@ class DMSC_Files {
 				__( 'The rest were not requested to keep the check light. Run it again after cleaning up.', 'dottor-marc-security-checkup' )
 			);
 		}
-		if ( ! $findings ) {
-			$findings[] = DMSC_Report::finding( 'files-ok', 'files', 'ok', __( 'No backup, log or archive is served', 'dottor-marc-security-checkup' ) );
-		}
 		return $findings;
 	}
 
@@ -238,7 +326,7 @@ class DMSC_Files {
 	 * @return array List of array( path, recursive, base URL ).
 	 */
 	private static function scan_roots() {
-		$roots = array(
+		$roots  = array(
 			array( ABSPATH, false, site_url( '/' ) ),
 			array( WP_CONTENT_DIR, true, content_url( '/' ) ),
 		);
@@ -299,12 +387,13 @@ class DMSC_Files {
 							return $p === $self || ! isset( $own[ $p ] );
 						}
 					);
-					$it = new RecursiveIteratorIterator( $inner, RecursiveIteratorIterator::LEAVES_ONLY, RecursiveIteratorIterator::CATCH_GET_CHILD );
+					$it    = new RecursiveIteratorIterator( $inner, RecursiveIteratorIterator::LEAVES_ONLY, RecursiveIteratorIterator::CATCH_GET_CHILD );
 				} else {
 					$it = new IteratorIterator( $inner );
 				}
 				foreach ( $it as $f ) {
 					if ( ++$visited > self::MAX_VISIT ) {
+						self::$partial = true;
 						break 2;
 					}
 					if ( ! $f->isFile() ) {
@@ -337,7 +426,8 @@ class DMSC_Files {
 		usort(
 			$out,
 			static function ( $a, $b ) use ( $rank ) {
-				return $rank[ $a['type'] ] <=> $rank[ $b['type'] ] ?: $b['size'] <=> $a['size'];
+				$order = $rank[ $a['type'] ] <=> $rank[ $b['type'] ];
+				return 0 !== $order ? $order : $b['size'] <=> $a['size'];
 			}
 		);
 		return $out;
@@ -376,6 +466,9 @@ class DMSC_Files {
 	private static function served( $url, $strict = false ) {
 		$r = DMSC_Http::get( $url, array( 'limit_response_size' => 2048 ) );
 		if ( is_wp_error( $r ) || 200 !== wp_remote_retrieve_response_code( $r ) || '' === wp_remote_retrieve_body( $r ) ) {
+			if ( ! DMSC_Http::conclusive( $r, $url ) ) {
+				++self::$inconclusive;
+			}
 			return false;
 		}
 		if ( $strict ) {

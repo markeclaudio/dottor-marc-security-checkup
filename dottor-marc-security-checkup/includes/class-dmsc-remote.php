@@ -25,6 +25,9 @@
 
 defined( 'ABSPATH' ) || exit;
 
+/**
+ * Endpoint for the Dottor Box scanner.
+ */
 class DMSC_Remote {
 
 	/**
@@ -44,42 +47,43 @@ class DMSC_Remote {
 		'e2' => 'Ixa5+aV8XuxCFGQimsZtHROMjc43BwFBQ0iaOouUlgQ=',
 	);
 
+	const ROUTE         = '/dmsc/v1/inventory';
 	const MAX_AGE       = 300;
 	const NONCES        = 'dmsc_nonces';
 	const LAST_VERIFIED = 'dmsc_last_verified';
 	const RATE          = 'dmsc_rate';
 
 	/**
-	 * Registers the route, only when the owner allowed it.
+	 * Answers a valid request, only when the owner allowed it.
+	 *
+	 * The route is not registered on purpose: a registered route shows up in
+	 * the REST index, in OPTIONS and in the errors for malformed JSON. Here a
+	 * request that is not valid is left to WordPress, which gives its own 404
+	 * because the route really does not exist.
+	 *
+	 * @param mixed           $result  Answer already given by another filter.
+	 * @param WP_REST_Server  $server  Server.
+	 * @param WP_REST_Request $request Request.
+	 * @return mixed
 	 */
-	public static function register() {
-		if ( ! DMSC_Plugin::setting( 'remote' ) ) {
-			return;
+	public static function dispatch( $result, $server, $request ) {
+		if ( ! empty( $result ) || self::ROUTE !== $request->get_route() || 'POST' !== $request->get_method() || ! DMSC_Plugin::setting( 'remote' ) ) {
+			return $result;
 		}
-		register_rest_route(
-			'dmsc/v1',
-			'/inventory',
-			array(
-				'methods'             => 'POST',
-				'callback'            => array( __CLASS__, 'handle' ),
-				'show_in_index'       => false,
-				// Public on purpose: the request is authenticated by its signature, checked in handle().
-				'permission_callback' => '__return_true',
-			)
-		);
+		$answer = self::handle( $request );
+		return $answer ? $answer : $result;
 	}
 
 	/**
 	 * Answers a signed request.
 	 *
 	 * @param WP_REST_Request $request Request.
-	 * @return WP_REST_Response|WP_Error
+	 * @return WP_REST_Response|null Null if the request is refused.
 	 */
-	public static function handle( $request ) {
-		$raw = $request->get_body();
-		$req = self::verify( $raw, (string) $request->get_header( 'x_dmsc_signature' ) );
+	private static function handle( $request ) {
+		$req = self::verify( (string) $request->get_body(), (string) $request->get_header( 'x_dmsc_signature' ) );
 		if ( ! $req ) {
-			return self::not_found();
+			return null;
 		}
 		update_option( self::LAST_VERIFIED, time(), false );
 
@@ -93,7 +97,7 @@ class DMSC_Remote {
 		);
 		$sealed  = self::seal( wp_json_encode( $payload ), $req['enc'] );
 		if ( ! $sealed ) {
-			return self::not_found();
+			return null;
 		}
 		$response = new WP_REST_Response( $sealed, 200 );
 		$response->header( 'Cache-Control', 'no-store' );
@@ -109,14 +113,14 @@ class DMSC_Remote {
 	 * @return array|null
 	 */
 	public static function verify( $raw, $signature ) {
-		if ( ! self::rate_ok() || strlen( $raw ) > 2048 ) {
+		if ( strlen( $raw ) > 2048 ) {
 			return null;
 		}
 		$req = json_decode( $raw, true );
 		if ( ! is_array( $req ) || ! isset( $req['v'], $req['kid'], $req['enc'], $req['host'], $req['ts'], $req['nonce'] ) || 1 !== $req['v'] ) {
 			return null;
 		}
-		if ( ! isset( self::SIGN_KEYS[ $req['kid'] ], self::ENC_KEYS[ $req['enc'] ] ) ) {
+		if ( ! is_string( $req['kid'] ) || ! is_string( $req['enc'] ) || ! isset( self::SIGN_KEYS[ $req['kid'] ], self::ENC_KEYS[ $req['enc'] ] ) ) {
 			return null;
 		}
 		$sig = base64_decode( $signature, true ); // phpcs:ignore WordPress.PHP.DiscouragedPHPFunctions.obfuscation_base64_decode -- Signature transport.
@@ -133,7 +137,11 @@ class DMSC_Remote {
 		if ( abs( time() - (int) $req['ts'] ) > self::MAX_AGE ) {
 			return null;
 		}
-		if ( ! self::nonce_fresh( (string) $req['nonce'] ) ) {
+		if ( ! is_string( $req['nonce'] ) || ! self::nonce_fresh( $req['nonce'] ) ) {
+			return null;
+		}
+		// Last, so that only Dottor Box can use up the allowance.
+		if ( ! self::rate_ok() ) {
 			return null;
 		}
 		return $req;
@@ -198,7 +206,7 @@ class DMSC_Remote {
 	}
 
 	/**
-	 * At most 30 requests a minute, valid or not.
+	 * At most 30 valid requests a minute.
 	 *
 	 * @return bool
 	 */
@@ -238,13 +246,13 @@ class DMSC_Remote {
 	 */
 	public static function seal_for( $plain, $kid, $scanner ) {
 		try {
-			$eph     = sodium_crypto_box_keypair();
-			$eph_sk  = sodium_crypto_box_secretkey( $eph );
-			$eph_pk  = sodium_crypto_box_publickey( $eph );
-			$shared  = sodium_crypto_scalarmult( $eph_sk, $scanner );
-			$key     = hash_hkdf( 'sha256', $shared, 32, 'dmsc-v1-inventory', $eph_pk . $scanner );
-			$nonce   = random_bytes( 12 );
-			$ct      = sodium_crypto_aead_chacha20poly1305_ietf_encrypt( $plain, $eph_pk, $nonce, $key );
+			$eph    = sodium_crypto_box_keypair();
+			$eph_sk = sodium_crypto_box_secretkey( $eph );
+			$eph_pk = sodium_crypto_box_publickey( $eph );
+			$shared = sodium_crypto_scalarmult( $eph_sk, $scanner );
+			$key    = hash_hkdf( 'sha256', $shared, 32, 'dmsc-v1-inventory', $eph_pk . $scanner );
+			$nonce  = random_bytes( 12 );
+			$ct     = sodium_crypto_aead_chacha20poly1305_ietf_encrypt( $plain, $eph_pk, $nonce, $key );
 		} catch ( Exception $e ) {
 			return null;
 		}
@@ -292,21 +300,13 @@ class DMSC_Remote {
 		unload_textdomain( $domain, true );
 
 		foreach ( $findings as $i => $f ) {
+			unset( $findings[ $i ]['targets'] ); // Server paths and user ids: only for the fixes on this site.
 			if ( in_array( $f['id'], self::PERSONAL, true ) ) {
 				$findings[ $i ]['items'] = array();
 			}
 		}
 		set_transient( 'dmsc_remote_' . $lang, $findings, 10 * MINUTE_IN_SECONDS );
 		return $findings;
-	}
-
-	/**
-	 * Same answer as a route that does not exist.
-	 *
-	 * @return WP_Error
-	 */
-	private static function not_found() {
-		return new WP_Error( 'rest_no_route', 'No route was found matching the URL and request method.', array( 'status' => 404 ) );
 	}
 
 	/**

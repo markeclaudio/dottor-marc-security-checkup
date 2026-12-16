@@ -10,6 +10,9 @@
 
 defined( 'ABSPATH' ) || exit;
 
+/**
+ * Hooks, settings, admin page and the run.
+ */
 class DMSC_Plugin {
 
 	const SETTINGS = 'dmsc_settings';
@@ -20,7 +23,8 @@ class DMSC_Plugin {
 	 * Registers the hooks.
 	 */
 	public static function init() {
-		add_action( 'rest_api_init', array( 'DMSC_Remote', 'register' ) );
+		DMSC_Protect::init();
+		add_filter( 'rest_pre_dispatch', array( 'DMSC_Remote', 'dispatch' ), 10, 3 );
 		add_action( 'wp_footer', array( 'DMSC_Badge', 'render' ) );
 
 		if ( is_admin() ) {
@@ -30,6 +34,7 @@ class DMSC_Plugin {
 			add_action( 'wp_ajax_dmsc_start', array( __CLASS__, 'ajax_start' ) );
 			add_action( 'wp_ajax_dmsc_step', array( __CLASS__, 'ajax_step' ) );
 			add_action( 'wp_ajax_dmsc_finish', array( __CLASS__, 'ajax_finish' ) );
+			add_action( 'wp_ajax_dmsc_fix', array( __CLASS__, 'ajax_fix' ) );
 			add_filter( 'plugin_action_links_' . plugin_basename( DMSC_FILE ), array( __CLASS__, 'action_links' ) );
 		}
 	}
@@ -109,6 +114,16 @@ class DMSC_Plugin {
 				'show_in_rest'      => false,
 			)
 		);
+		register_setting(
+			'dmsc_protect',
+			DMSC_Protect::OPTION,
+			array(
+				'type'              => 'array',
+				'sanitize_callback' => array( 'DMSC_Protect', 'sanitize' ),
+				'default'           => array(),
+				'show_in_rest'      => false,
+			)
+		);
 	}
 
 	/**
@@ -144,7 +159,11 @@ class DMSC_Plugin {
 			array(
 				'ajax'  => admin_url( 'admin-ajax.php' ),
 				'nonce' => wp_create_nonce( 'dmsc_run' ),
+				'fix'   => wp_create_nonce( 'dmsc_fix' ),
 				'i18n'  => array(
+					'select'   => __( 'Select at least one line.', 'dottor-marc-security-checkup' ),
+					'fixing'   => __( 'Working…', 'dottor-marc-security-checkup' ),
+					'failed'   => __( 'The fix did not work. Reload the page and try again.', 'dottor-marc-security-checkup' ),
 					'starting' => __( 'Starting…', 'dottor-marc-security-checkup' ),
 					'saving'   => __( 'Saving the report…', 'dottor-marc-security-checkup' ),
 					'error'    => __( 'The checkup stopped with an error. Reload the page and try again.', 'dottor-marc-security-checkup' ),
@@ -240,19 +259,70 @@ class DMSC_Plugin {
 			wp_send_json_error( null, 400 );
 		}
 		$findings = $run['findings'];
-		// Plugins on wordpress.org with no finding: one summary line.
-		$checked = count( array_filter( $run['steps'], static function ( $s ) {
-			return 0 === strpos( $s, 'plugin:' );
-		} ) );
-		$issues  = count( array_filter( $findings, static function ( $f ) {
-			return 0 === strpos( $f['id'], 'plugin-modified:' ) || 0 === strpos( $f['id'], 'plugin-extra-php:' );
-		} ) );
-		if ( $checked && ! $issues ) {
-			$findings[] = DMSC_Report::finding( 'plugins-ok', 'integrity', 'ok', __( 'Plugin files match wordpress.org', 'dottor-marc-security-checkup' ) );
-		}
+		$checked  = count(
+			array_filter(
+				$run['steps'],
+				static function ( $s ) {
+					return 0 === strpos( $s, 'plugin:' );
+				}
+			)
+		);
+		$findings = array_merge( $findings, self::plugins_summary( $checked, $findings ) );
 		DMSC_Report::save( $findings );
 		delete_transient( self::RUN . get_current_user_id() );
 		wp_send_json_success();
+	}
+
+	/**
+	 * Applies a fix chosen in the report.
+	 */
+	public static function ajax_fix() {
+		check_ajax_referer( 'dmsc_fix', 'nonce' );
+		if ( ! current_user_can( 'manage_options' ) ) {
+			wp_send_json_error( null, 403 );
+		}
+		$id     = isset( $_POST['id'] ) ? sanitize_text_field( wp_unslash( $_POST['id'] ) ) : '';
+		$chosen = isset( $_POST['items'] ) && is_array( $_POST['items'] ) ? array_map( 'sanitize_key', wp_unslash( $_POST['items'] ) ) : array();
+		$result = DMSC_Fix::apply( $id, $chosen );
+		if ( is_wp_error( $result ) ) {
+			wp_send_json_error( array( 'message' => $result->get_error_message() ) );
+		}
+		if ( $result['failed'] ) {
+			wp_send_json_error(
+				array(
+					'message' => sprintf(
+						/* translators: 1: number of lines fixed, 2: list of lines not fixed. */
+						__( 'Fixed: %1$d. Not possible from here: %2$s', 'dottor-marc-security-checkup' ),
+						count( $result['done'] ),
+						implode( ', ', $result['failed'] )
+					),
+				)
+			);
+		}
+		wp_send_json_success();
+	}
+
+	/**
+	 * One summary line when the plugins that could be verified have no finding.
+	 * Plugins without checksums do not count: they have a line of their own.
+	 *
+	 * @param int   $checked  Plugins examined.
+	 * @param array $findings Findings so far.
+	 * @return array Findings to add: one or none.
+	 */
+	private static function plugins_summary( $checked, $findings ) {
+		foreach ( $findings as $f ) {
+			if ( 0 === strpos( $f['id'], 'plugin-modified:' ) || 0 === strpos( $f['id'], 'plugin-extra-php:' ) ) {
+				return array();
+			}
+			if ( 0 === strpos( $f['id'], 'plugin-not-verifiable:' ) ) {
+				--$checked;
+			}
+		}
+		if ( $checked < 1 ) {
+			return array();
+		}
+		return array( DMSC_Report::finding( 'plugins-ok', 'integrity', 'ok', __( 'Plugin files match wordpress.org', 'dottor-marc-security-checkup' ) ) );
 	}
 
 	/**
@@ -273,12 +343,7 @@ class DMSC_Plugin {
 				$findings = array_merge( $findings, DMSC_Integrity::plugin( $file ) );
 			}
 		}
-		$issues = count( array_filter( $findings, static function ( $f ) {
-			return 0 === strpos( $f['id'], 'plugin-modified:' ) || 0 === strpos( $f['id'], 'plugin-extra-php:' );
-		} ) );
-		if ( $checked && ! $issues ) {
-			$findings[] = DMSC_Report::finding( 'plugins-ok', 'integrity', 'ok', __( 'Plugin files match wordpress.org', 'dottor-marc-security-checkup' ) );
-		}
+		$findings = array_merge( $findings, self::plugins_summary( $checked, $findings ) );
 		$findings = array_merge( $findings, DMSC_Users::run(), DMSC_Auth::run(), DMSC_Files::run() );
 		return DMSC_Report::sort( $findings );
 	}
@@ -293,6 +358,7 @@ class DMSC_Plugin {
 		$tabs = array(
 			'report'    => __( 'Checkup', 'dottor-marc-security-checkup' ),
 			'inventory' => __( 'Inventory', 'dottor-marc-security-checkup' ),
+			'protect'   => __( 'Protections', 'dottor-marc-security-checkup' ),
 			'settings'  => __( 'Dottor Box', 'dottor-marc-security-checkup' ),
 		);
 		$tab  = isset( $_GET['tab'] ) && isset( $tabs[ $_GET['tab'] ] ) ? sanitize_key( $_GET['tab'] ) : 'report'; // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Navigation only.
@@ -310,6 +376,8 @@ class DMSC_Plugin {
 		echo '</nav>';
 		if ( 'inventory' === $tab ) {
 			self::page_inventory();
+		} elseif ( 'protect' === $tab ) {
+			self::page_protect();
 		} elseif ( 'settings' === $tab ) {
 			self::page_settings();
 		} else {
@@ -341,8 +409,12 @@ class DMSC_Plugin {
 		echo '</div>';
 
 		if ( ! $report ) {
-			echo '<p>' . esc_html__( 'The checkup looks for modified core and plugin files, risky users and roles, weak spots in authentication and files that should not be downloadable. It only reads: nothing on the site is changed.', 'dottor-marc-security-checkup' ) . '</p>';
+			echo '<p>' . esc_html__( 'The checkup looks for modified core and plugin files, risky users and roles, weak spots in authentication and files that should not be downloadable. The checkup only reads: nothing on the site is changed unless you choose a fix.', 'dottor-marc-security-checkup' ) . '</p>';
 			return;
+		}
+
+		if ( ! empty( $report['fixed'] ) ) {
+			echo '<div class="notice notice-info inline"><p>' . esc_html__( 'You fixed something after this checkup: run it again to verify the result.', 'dottor-marc-security-checkup' ) . '</p></div>';
 		}
 
 		$labels = DMSC_Report::severity_labels();
@@ -393,6 +465,10 @@ class DMSC_Plugin {
 		if ( '' !== $f['fix'] ) {
 			echo '<p class="dmsc-fix"><em>' . esc_html__( 'What to do:', 'dottor-marc-security-checkup' ) . '</em> ' . esc_html( $f['fix'] ) . '</p>';
 		}
+		$kind    = DMSC_Fix::kind( $f['id'] );
+		$targets = isset( $f['targets'] ) ? array_filter( $f['targets'], 'strlen' ) : array();
+		$fixable = DMSC_Fix::allowed( $kind ) && ( $targets || ! DMSC_Fix::by_item( $kind ) );
+		$choose  = $fixable && DMSC_Fix::by_item( $kind );
 		if ( $f['items'] ) {
 			printf(
 				'<details><summary>%s</summary><ul>',
@@ -404,12 +480,72 @@ class DMSC_Plugin {
 					)
 				)
 			);
-			foreach ( $f['items'] as $item ) {
-				echo '<li><code>' . esc_html( $item ) . '</code></li>';
+			foreach ( $f['items'] as $i => $item ) {
+				if ( $choose && isset( $targets[ $i ] ) ) {
+					printf( '<li><label><input type="checkbox" class="dmsc-item" value="%s"> <code>%s</code></label></li>', esc_attr( md5( $item ) ), esc_html( $item ) );
+				} else {
+					echo '<li><code>' . esc_html( $item ) . '</code></li>';
+				}
 			}
 			echo '</ul></details>';
 		}
+		self::render_fix( $f['id'], $kind, $fixable );
 		echo '</div>';
+	}
+
+	/**
+	 * Button of the fix, or link to the WordPress screen that solves a finding.
+	 *
+	 * @param string $id      Finding id.
+	 * @param string $kind    Kind of fix.
+	 * @param bool   $fixable Whether the fix can be applied here.
+	 */
+	private static function render_fix( $id, $kind, $fixable ) {
+		if ( 'screen' === $kind ) {
+			printf( '<p><a class="button" href="%s">%s</a></p>', esc_url( admin_url( DMSC_Fix::SCREENS[ $id ] ) ), esc_html__( 'Go to the WordPress screen', 'dottor-marc-security-checkup' ) );
+			return;
+		}
+		if ( ! $fixable ) {
+			return;
+		}
+		if ( 'protect' === $kind ) {
+			$labels                  = DMSC_Protect::labels();
+			list( $button, $effect ) = $labels[ DMSC_Fix::PROTECT[ $id ] ];
+			/* translators: %s: side effect of the protection. */
+			$confirm = sprintf( __( '%s You can switch it off in the Protections tab. Continue?', 'dottor-marc-security-checkup' ), $effect );
+		} else {
+			list( $button, $confirm ) = DMSC_Fix::texts( $kind );
+		}
+		printf(
+			'<p class="dmsc-actions"><button type="button" class="button dmsc-apply" data-id="%s" data-choose="%d" data-confirm="%s">%s</button> <span class="dmsc-message" role="status"></span></p>',
+			esc_attr( $id ),
+			DMSC_Fix::by_item( $kind ) ? 1 : 0,
+			esc_attr( $confirm ),
+			esc_html( $button )
+		);
+	}
+
+	/**
+	 * Protections tab.
+	 */
+	private static function page_protect() {
+		echo '<p>' . esc_html__( 'Protections work while this plugin is active. They do not change any file: switch one off and the site goes back to how it was.', 'dottor-marc-security-checkup' ) . '</p>';
+		echo '<form method="post" action="options.php">';
+		settings_fields( 'dmsc_protect' );
+		echo '<table class="form-table" role="presentation"><tbody>';
+		foreach ( DMSC_Protect::labels() as $key => $text ) {
+			printf(
+				'<tr><th scope="row">%1$s</th><td><label><input type="checkbox" name="%2$s[%3$s]" value="1" %4$s> %1$s</label><p class="description">%5$s</p></td></tr>',
+				esc_html( $text[0] ),
+				esc_attr( DMSC_Protect::OPTION ),
+				esc_attr( $key ),
+				checked( DMSC_Protect::active( $key ), true, false ),
+				esc_html( $text[1] )
+			);
+		}
+		echo '</tbody></table>';
+		submit_button();
+		echo '</form>';
 	}
 
 	/**
@@ -422,10 +558,10 @@ class DMSC_Plugin {
 		echo '<table class="widefat striped dmsc-table"><tbody>';
 		$rows = array(
 			__( 'WordPress', 'dottor-marc-security-checkup' ) => $inv['wordpress']['version'] . ( $inv['wordpress']['update'] ? ' → ' . $inv['wordpress']['update'] : '' ),
-			__( 'PHP', 'dottor-marc-security-checkup' )       => $inv['php'],
-			__( 'Database', 'dottor-marc-security-checkup' )  => $inv['database'],
+			__( 'PHP', 'dottor-marc-security-checkup' ) => $inv['php'],
+			__( 'Database', 'dottor-marc-security-checkup' ) => $inv['database'],
 			__( 'Web server', 'dottor-marc-security-checkup' ) => $inv['server'],
-			__( 'Language', 'dottor-marc-security-checkup' )  => $inv['wordpress']['locale'],
+			__( 'Language', 'dottor-marc-security-checkup' ) => $inv['wordpress']['locale'],
 			__( 'Multisite', 'dottor-marc-security-checkup' ) => $inv['wordpress']['multisite'] ? $yes : $no,
 		);
 		foreach ( $rows as $k => $v ) {

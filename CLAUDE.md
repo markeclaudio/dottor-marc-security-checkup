@@ -1,6 +1,6 @@
 # CLAUDE.md
 
-WordPress plugin **Dottor Marc Security Checkup**, published on WordPress.org with the slug `dottor-marc-security-checkup`. It only reads the site and reports security risks.
+WordPress plugin **Dottor Marc Security Checkup**, published on WordPress.org with the slug `dottor-marc-security-checkup`. It reports security risks and, only when the administrator asks, fixes them.
 
 Talk with the maintainer in Italian. Code, comments, commit messages, `readme.txt` and interface strings are in English.
 
@@ -10,9 +10,10 @@ This repository is public: never write passwords, tokens, customer names or e-ma
 
 - `dottor-marc-security-checkup/`: the plugin. Everything in this folder is shipped to users, so no notes, tests or tooling here.
 - `.wordpress-org/`: icons, banners and screenshots of the plugin page.
+- `tests/`: PHPUnit tests on a real WordPress.
 - `bin/`: checks. `.github/workflows/`: the same checks on every push, and the release.
 
-There is no build step, no Composer and no npm.
+There is no build step and no npm. Composer installs only development tools: `vendor/` and `.wordpress/` are not committed and not shipped.
 
 ## Commands
 
@@ -21,9 +22,18 @@ Run from the repository root (on Windows use Git Bash):
 ```
 bash bin/lint.sh            # PHP syntax of every file
 bash bin/check-version.sh   # same version everywhere, changelog entry present
+composer install            # once
+bash bin/setup-wordpress.sh # once: WordPress and its test library in .wordpress/, on SQLite
+vendor/bin/phpunit          # add WP_MULTISITE=1 for a network
+vendor/bin/phpcs            # WordPress security rules and standards, PHP 7.4 compatibility
 ```
 
-There is no automated test suite. Lint does not prove that a check works: try behaviour changes on a real WordPress, and say so clearly when that was not done.
+The tests decide what reaches users, because a release has no other approval:
+
+- A new check, fix or protection comes with its tests; a bug is fixed together with a test that reproduces it.
+- Tests never use the network (`pre_http_request` answers for it) and delete the files they create even when they fail: use `make_file()` and `will_delete()`.
+- Do not skip or weaken a test, or exclude a rule, to make a release pass.
+- The browser side (`assets/admin.js`) has no tests: try it by hand, and say so clearly when that was not done.
 
 ## Architecture
 
@@ -40,6 +50,8 @@ Static classes, prefix `DMSC_`, one per file in `includes/`, loaded with `requir
 | `DMSC_Files` | Backups, logs, dumps and directory listings that are actually served |
 | `DMSC_Inventory` | Versions of WordPress, PHP, plugins and themes |
 | `DMSC_Remote` | Signed and encrypted endpoint for the Dottor Box scanner |
+| `DMSC_Fix` | Fixes applied from the report: which ones exist, who may use them, what they touch |
+| `DMSC_Protect` | Protections switched on and off by the administrator (filters, no file is changed) |
 | `DMSC_Badge` | Optional footer badge |
 
 Checks return arrays made by `DMSC_Report::finding()`; its docblock describes the fields.
@@ -48,17 +60,20 @@ The checks run in two places: one AJAX request per step from the admin page (`aj
 
 ## Rules that must hold
 
-- **Read only.** The plugin never changes the site. It writes only its own options and transients.
-- **Never report a pass that was not verified.** If a check cannot run, return severity `unknown`, for example with `DMSC_Http::unknown()`.
+- **Checks only read.** They write only the options and transients of the plugin. Everything that changes the site is in `DMSC_Fix`.
+- **A fix is always a choice.** It starts only from the admin page, with its own nonce, the right capability and a confirmation: never by itself, on a schedule or on request of Dottor Box.
+- **A fix does not trust the report.** The browser sends which lines were chosen, never a path; the target is checked again (`DMSC_Fix::deletable()`) before touching it. Links, `wp-config.php`, `.env` and `.git` are never deleted.
+- **A fix is not a pass.** It takes the finding out of the report; only a new checkup can say "OK".
+- **Never report a pass that was not verified.** If a check cannot run, return severity `unknown`, for example with `DMSC_Http::unknown()`. Before saying that something is not reachable, ask `DMSC_Http::conclusive()`.
 - **Exposed files are verified by requesting them**, not by reading permissions or configuration.
 - **Finding ids are stable.** The Dottor Box scanner uses them: do not rename them.
-- **No personal data leaves the site.** A finding whose `items` contain user names must have its id in `DMSC_Remote::PERSONAL`.
+- **No personal data leaves the site.** A finding whose `items` contain user names must have its id in `DMSC_Remote::PERSONAL`. The field `targets` (server paths, user ids) is always removed.
 - **Dottor Box access and badge are off by default**, and the plugin never contacts Dottor Box. The badge also needs a valid request in the last 30 days.
-- **Any refused request to the endpoint gets the same 404** as a missing route. Do not add messages that explain why.
+- **Any refused request to the endpoint gets the same 404** as a missing route. Do not add messages that explain why, and do not register the route: a registered route can be discovered.
 - **The request and response format in `DMSC_Remote` is shared with the scanner.** Do not change fields, keys or cryptography without a coordinated change there. Only public keys belong in the code.
 - **New external services** must be described in `readme.txt` under "External services".
 
-Settings are in the option `dmsc_settings`, with the keys `remote` and `badge`. Every new option must also be deleted in `uninstall.php`; transients starting with `dmsc_` are already covered.
+Settings are in the option `dmsc_settings`, with the keys `remote` and `badge`; protections in `dmsc_protections`. Every new option must also be deleted in `uninstall.php`; transients starting with `dmsc_` are already covered.
 
 ## WordPress conventions
 
@@ -78,11 +93,11 @@ Settings are in the option `dmsc_settings`, with the keys `remote` and `badge`. 
 
 ## Releases
 
-Pushing a tag such as `1.0.5` (no `v`) publishes on WordPress.org as soon as the checks pass, with no further approval. **Do not create or push tags unless the maintainer explicitly asks for that release.**
+Pushing a tag such as `staging-v1.0.5` publishes version 1.0.5 on WordPress.org, the real one despite the name, as soon as the checks pass, with no further approval. **Do not create or push tags unless the maintainer explicitly asks for that release.**
 
 1. Update the version in the plugin header, in `DMSC_VERSION` and in `Stable tag`, and add the changelog entry in `readme.txt`.
 2. Change `Tested up to` only after trying the plugin on that WordPress version.
-3. Run both scripts in `bin/` and push to `main`.
+3. Run all the checks above and push to `main`.
 4. Optional rehearsal, which publishes nothing: `gh workflow run deploy.yml`.
 5. Tag and push the tag.
 

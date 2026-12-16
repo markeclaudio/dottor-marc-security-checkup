@@ -16,6 +16,8 @@ defined( 'ABSPATH' ) || exit;
  *   detail   explanation, translated
  *   fix      what to do, translated (optional)
  *   items    list of strings (files, users, roles...) (optional)
+ *   targets  what DMSC_Fix acts on for each item: path, capability or user id,
+ *            empty if the item cannot be fixed. Never leaves the site (optional)
  *
  * "unknown" means the check could not run from here (for example the site
  * cannot request itself): it is never reported as passed.
@@ -41,9 +43,10 @@ class DMSC_Report {
 	 * @param string $detail   Detail.
 	 * @param string $fix      Suggested fix.
 	 * @param array  $items    Affected items.
+	 * @param array  $targets  What a fix acts on, in the order of the items.
 	 * @return array
 	 */
-	public static function finding( $id, $section, $severity, $title, $detail = '', $fix = '', $items = array() ) {
+	public static function finding( $id, $section, $severity, $title, $detail = '', $fix = '', $items = array(), $targets = array() ) {
 		$total = count( $items );
 		if ( $total > self::MAX_ITEMS ) {
 			$items   = array_slice( $items, 0, self::MAX_ITEMS );
@@ -62,6 +65,7 @@ class DMSC_Report {
 			'fix'      => $fix,
 			'items'    => array_values( $items ),
 			'count'    => $total,
+			'targets'  => array_slice( array_values( $targets ), 0, self::MAX_ITEMS ),
 		);
 	}
 
@@ -142,6 +146,53 @@ class DMSC_Report {
 			),
 			false
 		);
+	}
+
+	/**
+	 * A finding of the saved report.
+	 *
+	 * @param string $id Finding id.
+	 * @return array|null
+	 */
+	public static function get( $id ) {
+		$r = self::load();
+		foreach ( $r ? $r['findings'] : array() as $f ) {
+			if ( $f['id'] === $id ) {
+				return $f;
+			}
+		}
+		return null;
+	}
+
+	/**
+	 * Takes what was fixed out of the saved report. Nothing is marked as
+	 * passed: only a new checkup can say that.
+	 *
+	 * @param string     $id    Finding id.
+	 * @param array|null $items Items fixed, null for the whole finding.
+	 */
+	public static function resolve( $id, $items = null ) {
+		$r = self::load();
+		if ( ! $r ) {
+			return;
+		}
+		foreach ( $r['findings'] as $k => $f ) {
+			if ( $f['id'] !== $id ) {
+				continue;
+			}
+			$left = null === $items ? array() : array_diff( $f['items'], $items );
+			if ( ! $left ) {
+				unset( $r['findings'][ $k ] );
+				continue;
+			}
+			$f['count']         -= count( $f['items'] ) - count( $left );
+			$f['targets']        = array_values( array_intersect_key( $f['targets'], $left ) );
+			$f['items']          = array_values( $left );
+			$r['findings'][ $k ] = $f;
+		}
+		$r['findings'] = array_values( $r['findings'] );
+		$r['fixed']    = true;
+		update_option( self::OPTION, $r, false );
 	}
 
 	/**

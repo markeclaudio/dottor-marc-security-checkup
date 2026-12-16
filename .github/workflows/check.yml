@@ -1,5 +1,6 @@
 name: Check
 
+# Everything here must pass before a release: deploy.yml calls this workflow.
 on:
   push:
     branches: [main]
@@ -11,7 +12,7 @@ permissions:
 
 jobs:
   lint:
-    name: PHP ${{ matrix.php }}
+    name: Syntax, PHP ${{ matrix.php }}
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
@@ -35,3 +36,63 @@ jobs:
         with:
           persist-credentials: false
       - run: bash bin/check-version.sh
+
+  standards:
+    name: WordPress security and coding standards
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962 # 2.40.0
+        with:
+          php-version: '8.4'
+          coverage: none
+      - run: composer install --no-interaction --no-progress
+      - run: composer audit
+      - run: vendor/bin/phpcs
+
+  plugin-check:
+    name: Plugin Check of WordPress.org
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: WordPress/plugin-check-action@10857da14b6c2246d15402b3e69f777edcf8c12e # v1.1.9
+        with:
+          build-dir: dottor-marc-security-checkup
+
+  tests:
+    name: Tests, PHP ${{ matrix.php }}, WordPress ${{ matrix.wordpress }}${{ matrix.multisite && ', multisite' || '' }}
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { php: '7.4', wordpress: '6.2' }
+          - { php: '7.4', wordpress: latest }
+          - { php: '8.4', wordpress: latest }
+          - { php: '8.4', wordpress: latest, multisite: true }
+    services:
+      mysql:
+        image: mysql:8.4
+        env:
+          MYSQL_ALLOW_EMPTY_PASSWORD: 'yes'
+          MYSQL_DATABASE: dmsc_tests
+        ports: ['3306:3306']
+        options: --health-cmd="mysqladmin ping" --health-interval=5s --health-timeout=5s --health-retries=20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962 # 2.40.0
+        with:
+          php-version: ${{ matrix.php }}
+          extensions: mysqli, sodium, zip
+          coverage: none
+      - run: composer install --no-interaction --no-progress
+      - run: bash bin/setup-wordpress.sh ${{ matrix.wordpress }} mysql
+      - run: vendor/bin/phpunit
+        env:
+          WP_MULTISITE: ${{ matrix.multisite && '1' || '0' }}

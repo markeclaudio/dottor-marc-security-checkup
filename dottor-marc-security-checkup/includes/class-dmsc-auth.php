@@ -8,6 +8,9 @@
 
 defined( 'ABSPATH' ) || exit;
 
+/**
+ * Checks on the authentication surface.
+ */
 class DMSC_Auth {
 
 	/**
@@ -64,16 +67,20 @@ class DMSC_Auth {
 		if ( ! DMSC_Http::loopback_ok() ) {
 			return array( DMSC_Http::unknown( 'xmlrpc-unknown', 'auth', __( 'XML-RPC not verifiable', 'dottor-marc-security-checkup' ) ) );
 		}
-		$r = DMSC_Http::post(
-			site_url( 'xmlrpc.php' ),
+		$url  = site_url( 'xmlrpc.php' );
+		$r    = DMSC_Http::post(
+			$url,
 			array(
-				'headers' => array( 'Content-Type' => 'text/xml' ),
-				'body'    => '<?xml version="1.0"?><methodCall><methodName>system.listMethods</methodName><params></params></methodCall>',
+				'headers'             => array( 'Content-Type' => 'text/xml' ),
+				'body'                => '<?xml version="1.0"?><methodCall><methodName>system.listMethods</methodName><params></params></methodCall>',
 				'limit_response_size' => 65536,
 			)
 		);
 		$body = is_wp_error( $r ) ? '' : wp_remote_retrieve_body( $r );
 		if ( 200 !== wp_remote_retrieve_response_code( $r ) || false === strpos( $body, '<methodResponse>' ) ) {
+			if ( ! DMSC_Http::conclusive( $r, $url ) ) {
+				return array( DMSC_Http::unknown( 'xmlrpc-unknown', 'auth', __( 'XML-RPC not verifiable', 'dottor-marc-security-checkup' ), DMSC_Http::inconclusive_reason() ) );
+			}
 			return array(
 				DMSC_Report::finding( 'xmlrpc-off', 'auth', 'ok', __( 'XML-RPC is not reachable', 'dottor-marc-security-checkup' ) ),
 			);
@@ -106,7 +113,9 @@ class DMSC_Auth {
 		}
 		$ways = array();
 
-		$r = DMSC_Http::get( rest_url( 'wp/v2/users' ), array( 'limit_response_size' => 65536 ) );
+		$url    = rest_url( 'wp/v2/users' );
+		$r      = DMSC_Http::get( $url, array( 'limit_response_size' => 65536 ) );
+		$proven = DMSC_Http::conclusive( $r, $url );
 		if ( 200 === wp_remote_retrieve_response_code( $r ) ) {
 			$list = json_decode( wp_remote_retrieve_body( $r ), true );
 			if ( is_array( $list ) && isset( $list[0]['slug'] ) ) {
@@ -126,13 +135,18 @@ class DMSC_Auth {
 			)
 		);
 		if ( $admins ) {
-			$r        = DMSC_Http::get( add_query_arg( 'author', (int) $admins[0], home_url( '/' ) ) );
+			$url      = add_query_arg( 'author', (int) $admins[0], home_url( '/' ) );
+			$r        = DMSC_Http::get( $url );
+			$proven   = $proven && DMSC_Http::conclusive( $r, $url );
 			$location = wp_remote_retrieve_header( $r, 'location' );
 			if ( $location && false !== strpos( $location, '/author/' ) ) {
 				$ways[] = __( '?author=N redirects to the author page, which contains the username', 'dottor-marc-security-checkup' );
 			}
 		}
 
+		if ( ! $ways && ! $proven ) {
+			return array( DMSC_Http::unknown( 'user-enum-unknown', 'auth', __( 'User enumeration not verifiable', 'dottor-marc-security-checkup' ), DMSC_Http::inconclusive_reason() ) );
+		}
 		if ( ! $ways ) {
 			return array( DMSC_Report::finding( 'user-enum-off', 'auth', 'ok', __( 'Usernames are not exposed', 'dottor-marc-security-checkup' ) ) );
 		}
@@ -159,7 +173,12 @@ class DMSC_Auth {
 			return array( DMSC_Report::finding( 'app-passwords-off', 'auth', 'ok', __( 'Application passwords are disabled', 'dottor-marc-security-checkup' ) ) );
 		}
 		$with = array();
-		foreach ( get_users( array( 'fields' => array( 'ID', 'user_login' ), 'number' => 2000 ) ) as $u ) {
+		foreach ( get_users(
+			array(
+				'fields' => array( 'ID', 'user_login' ),
+				'number' => 2000,
+			)
+		) as $u ) {
 			$n = count( WP_Application_Passwords::get_user_application_passwords( $u->ID ) );
 			if ( $n ) {
 				$with[] = sprintf( '%s: %d', $u->user_login, $n );
@@ -209,13 +228,22 @@ class DMSC_Auth {
 	}
 
 	/**
+	 * Path of wp-config.php: the site root or the folder above it.
+	 *
+	 * @return string
+	 */
+	public static function wp_config_path() {
+		return file_exists( ABSPATH . 'wp-config.php' ) ? ABSPATH . 'wp-config.php' : dirname( ABSPATH ) . '/wp-config.php';
+	}
+
+	/**
 	 * Position and permissions of wp-config.php, debug, file editor.
 	 *
 	 * @return array
 	 */
 	private static function wp_config() {
 		$findings = array();
-		$file     = file_exists( ABSPATH . 'wp-config.php' ) ? ABSPATH . 'wp-config.php' : dirname( ABSPATH ) . '/wp-config.php';
+		$file     = self::wp_config_path();
 		if ( is_file( $file ) ) {
 			$perms = fileperms( $file ) & 0777;
 			if ( $perms & 0002 ) {
@@ -319,9 +347,14 @@ class DMSC_Auth {
 			}
 			$values[ $c ] = $v;
 		}
-		$dupes = array_keys( array_filter( array_count_values( array_filter( $values ) ), static function ( $n ) {
-			return $n > 1;
-		} ) );
+		$dupes = array_keys(
+			array_filter(
+				array_count_values( array_filter( $values ) ),
+				static function ( $n ) {
+					return $n > 1;
+				}
+			)
+		);
 		foreach ( $values as $c => $v ) {
 			if ( '' !== $v && in_array( $v, $dupes, true ) && ! in_array( $c, $weak, true ) ) {
 				$weak[] = $c;

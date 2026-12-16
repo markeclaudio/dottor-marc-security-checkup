@@ -1,0 +1,31 @@
+<?xml version="1.0"?>
+<ruleset name="Dottor Marc Security Checkup">
+	<description>WordPress security rules and coding standards, PHP 7.4 compatibility.</description>
+
+	<file>dottor-marc-security-checkup</file>
+	<arg name="extensions" value="php"/>
+	<arg name="basepath" value="."/>
+	<arg value="sp"/>
+
+	<config name="minimum_wp_version" value="6.2"/>
+	<config name="testVersion" value="7.4-"/>
+
+	<rule ref="WordPress-Extra"/>
+	<rule ref="WordPress-Docs"/>
+	<rule ref="PHPCompatibilityWP"/>
+
+	<rule ref="WordPress.WP.I18n">
+		<properties>
+			<property name="text_domain" type="array">
+				<element value="dottor-marc-security-checkup"/>
+			</property>
+		</properties>
+	</rule>
+	<rule ref="WordPress.NamingConventions.PrefixAllGlobals">
+		<properties>
+			<property name="prefixes" type="array">
+				<element value="dmsc"/>
+			</property>
+		</properties>
+	</rule>
+</ruleset>

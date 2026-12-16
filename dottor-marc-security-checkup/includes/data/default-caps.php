@@ -20,10 +20,10 @@ $dmsc_levels = static function ( $max ) {
 	return $l;
 };
 
-$dmsc_subscriber  = array( 'read' );
-$dmsc_contributor = array_merge( $dmsc_subscriber, array( 'delete_posts', 'edit_posts' ) );
-$dmsc_author      = array_merge( $dmsc_contributor, array( 'delete_published_posts', 'edit_published_posts', 'publish_posts', 'upload_files' ) );
-$dmsc_editor      = array_merge(
+$dmsc_subscriber    = array( 'read' );
+$dmsc_contributor   = array_merge( $dmsc_subscriber, array( 'delete_posts', 'edit_posts' ) );
+$dmsc_author        = array_merge( $dmsc_contributor, array( 'delete_published_posts', 'edit_published_posts', 'publish_posts', 'upload_files' ) );
+$dmsc_editor        = array_merge(
 	$dmsc_author,
 	array(
 		'delete_others_pages',

@@ -10,6 +10,9 @@
 
 defined( 'ABSPATH' ) || exit;
 
+/**
+ * Inventory of the site.
+ */
 class DMSC_Inventory {
 
 	/**
@@ -75,20 +78,20 @@ class DMSC_Inventory {
 		}
 
 		return array(
-			'wordpress'   => array(
+			'wordpress'  => array(
 				'version'   => $wp_version,
 				'update'    => $core_update,
 				'locale'    => get_locale(),
 				'multisite' => is_multisite(),
 			),
-			'php'         => PHP_VERSION,
-			'database'    => $wpdb->db_server_info(),
-			'server'      => isset( $_SERVER['SERVER_SOFTWARE'] ) ? sanitize_text_field( wp_unslash( $_SERVER['SERVER_SOFTWARE'] ) ) : '',
-			'plugins'     => $plugins,
-			'mu_plugins'  => $mu,
-			'dropins'     => array_keys( get_dropins() ),
-			'themes'      => $themes,
-			'collected'   => time(),
+			'php'        => PHP_VERSION,
+			'database'   => $wpdb->db_server_info(),
+			'server'     => isset( $_SERVER['SERVER_SOFTWARE'] ) ? sanitize_text_field( wp_unslash( $_SERVER['SERVER_SOFTWARE'] ) ) : '',
+			'plugins'    => $plugins,
+			'mu_plugins' => $mu,
+			'dropins'    => array_keys( get_dropins() ),
+			'themes'     => $themes,
+			'collected'  => time(),
 		);
 	}
 
