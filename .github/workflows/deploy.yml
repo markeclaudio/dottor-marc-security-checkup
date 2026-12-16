@@ -1,0 +1,63 @@
+name: Deploy to WordPress.org
+
+# A tag such as 1.0.5 publishes the release.
+# A manual run is only a rehearsal: it never commits and never sees the password.
+on:
+  push:
+    tags: ['[0-9]+.[0-9]+.[0-9]+']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deploy-wordpress-org
+  cancel-in-progress: false
+
+jobs:
+  check:
+    uses: ./.github/workflows/check.yml
+
+  rehearsal:
+    name: Rehearsal (nothing is published)
+    if: github.event_name == 'workflow_dispatch'
+    needs: check
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - id: version
+        run: bash bin/check-version.sh
+      - uses: 10up/action-wordpress-plugin-deploy@54bd289b8525fd23a5c365ec369185f2966529c2 # 2.3.0
+        with:
+          dry-run: true
+        env:
+          SLUG: dottor-marc-security-checkup
+          BUILD_DIR: dottor-marc-security-checkup
+          VERSION: ${{ steps.version.outputs.version }}
+          # The action wants both values, but a dry run does not use them.
+          SVN_USERNAME: not-used
+          SVN_PASSWORD: not-used
+
+  deploy:
+    name: Publish
+    if: github.event_name == 'push'
+    needs: check
+    runs-on: ubuntu-latest
+    environment:
+      name: wordpress-org
+      url: https://wordpress.org/plugins/dottor-marc-security-checkup/
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - id: version
+        run: bash bin/check-version.sh "$GITHUB_REF_NAME"
+      - uses: 10up/action-wordpress-plugin-deploy@54bd289b8525fd23a5c365ec369185f2966529c2 # 2.3.0
+        env:
+          SLUG: dottor-marc-security-checkup
+          BUILD_DIR: dottor-marc-security-checkup
+          VERSION: ${{ steps.version.outputs.version }}
+          SVN_USERNAME: ${{ secrets.SVN_USERNAME }}
+          SVN_PASSWORD: ${{ secrets.SVN_PASSWORD }}
