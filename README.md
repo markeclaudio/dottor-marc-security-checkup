@@ -29,7 +29,7 @@ This repository is the source. Do not commit to the WordPress.org SVN by hand: t
    git push origin 1.0.5
    ```
 
-6. Approve the deployment in the *Actions* tab.
+6. The release is published as soon as the checks pass: follow it in the *Actions* tab.
 
 A version already published on WordPress.org is never overwritten: fixes need a new version number.
 

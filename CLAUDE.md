@@ -78,13 +78,13 @@ Settings are in the option `dmsc_settings`, with the keys `remote` and `badge`. 
 
 ## Releases
 
-Pushing a tag such as `1.0.5` (no `v`) starts the publication on WordPress.org, which waits for approval in the `wordpress-org` environment. **Do not create or push tags unless the maintainer explicitly asks for that release.**
+Pushing a tag such as `1.0.5` (no `v`) publishes on WordPress.org as soon as the checks pass, with no further approval. **Do not create or push tags unless the maintainer explicitly asks for that release.**
 
 1. Update the version in the plugin header, in `DMSC_VERSION` and in `Stable tag`, and add the changelog entry in `readme.txt`.
 2. Change `Tested up to` only after trying the plugin on that WordPress version.
 3. Run both scripts in `bin/` and push to `main`.
 4. Optional rehearsal, which publishes nothing: `gh workflow run deploy.yml`.
-5. Tag, push the tag, approve.
+5. Tag and push the tag.
 
 - Never commit to the WordPress.org SVN by hand: the next release overwrites it.
 - A published version cannot be replaced: a fix needs a new number.
