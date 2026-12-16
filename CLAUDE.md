@@ -103,4 +103,6 @@ Pushing a tag such as `staging-v1.0.5` publishes version 1.0.5 on WordPress.org,
 
 - Never commit to the WordPress.org SVN by hand: the next release overwrites it.
 - A published version cannot be replaced: a fix needs a new number.
+- Release tags `staging-v*` cannot be moved or deleted, and `main` refuses forced pushes (GitHub rulesets). If a check fails because of the code, release the next number.
+- The SVN password is readable only from tags `staging-v*`.
 - GitHub Actions are pinned to a commit SHA because one of them receives the SVN password. Keep them pinned when updating.

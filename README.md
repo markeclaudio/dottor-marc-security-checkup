@@ -30,7 +30,7 @@ This repository is the source. Do not commit to the WordPress.org SVN by hand: t
    git push origin staging-v1.0.5
    ```
 
-6. Version 1.0.5 is published on WordPress.org as soon as every check passes, with no further approval: follow it in the *Actions* tab. If a check fails, nothing is published.
+6. Version 1.0.5 is published on WordPress.org as soon as every check passes, with no further approval: follow it in the *Actions* tab. If a check fails, nothing is published: run it again if the cause was temporary (network, GitHub); otherwise fix it and release the next number, because release tags cannot be moved or deleted.
 
 A version already published on WordPress.org is never overwritten: fixes need a new version number.
 
@@ -47,6 +47,10 @@ bash bin/check-version.sh
 
 GitHub Actions also runs the tests on MySQL with the oldest and the latest supported versions and on a network, the official Plugin Check of WordPress.org and `composer audit`.
 
+## Security
+
+Report vulnerabilities privately, as described in [SECURITY.md](SECURITY.md), not in a public issue.
+
 ## License
 
-GPL-2.0-or-later
+GPL-2.0-or-later, see [LICENSE](LICENSE)
