@@ -22,6 +22,19 @@ class DMSC_Integrity {
 	const EXECUTABLE = '/\.(php\d?|phtml|phar|inc|pht)$/i';
 
 	/**
+	 * Images and documents that a badly configured server runs as PHP because
+	 * of the first extension, for example photo.php.jpg. WordPress never saves
+	 * an upload with such a name.
+	 */
+	const DISGUISED = '/\.(php\d?|phtml|phar|pht)\.(jpe?g|png|gif|webp|avif|svg|ico|bmp|pdf)$/i';
+
+	/**
+	 * Most entries examined in the uploads folder, and most seconds spent there.
+	 */
+	const UPLOADS_VISIT   = 200000;
+	const UPLOADS_SECONDS = 20;
+
+	/**
 	 * PHP files of the site root that do not come with WordPress but are expected.
 	 */
 	const KNOWN_ROOT = array( 'wp-config.php', 'wordfence-waf.php' );
@@ -301,6 +314,218 @@ class DMSC_Integrity {
 			);
 		}
 		return $findings;
+	}
+
+	/**
+	 * PHP in the uploads folder, where WordPress saves only media.
+	 *
+	 * The files are never requested: opening a backdoor would run it. A file is
+	 * reported because it is there, whether or not the server executes it.
+	 *
+	 * @param int $max Most entries examined.
+	 * @return array Findings.
+	 */
+	public static function uploads( $max = self::UPLOADS_VISIT ) {
+		$title = __( 'PHP in the uploads folder not verifiable', 'dottor-marc-security-checkup' );
+		$dir   = self::uploads_dir();
+		if ( '' === $dir ) {
+			return array(
+				DMSC_Report::finding(
+					'uploads-unknown',
+					'integrity',
+					'unknown',
+					$title,
+					__( 'WordPress does not report a usable uploads folder, or the folder also contains WordPress, its plugins or its themes: PHP files there cannot be told apart.', 'dottor-marc-security-checkup' )
+				),
+			);
+		}
+
+		$php      = array();
+		$paths    = array();
+		$handlers = array();
+		$complete = true;
+		$visited  = 0;
+		$deadline = microtime( true ) + self::UPLOADS_SECONDS;
+		$label    = basename( $dir ) . '/';
+		if ( is_dir( $dir ) ) {
+			try {
+				$it = new RecursiveIteratorIterator(
+					new RecursiveDirectoryIterator( $dir, FilesystemIterator::SKIP_DOTS ),
+					RecursiveIteratorIterator::SELF_FIRST,
+					RecursiveIteratorIterator::CATCH_GET_CHILD
+				);
+				foreach ( $it as $f ) {
+					if ( ++$visited > $max || microtime( true ) > $deadline ) {
+						$complete = false;
+						break;
+					}
+					if ( $f->isDir() ) {
+						// Linked folders are not followed, unreadable ones are skipped.
+						$complete = $complete && ! $f->isLink() && $f->isReadable();
+						continue;
+					}
+					$path = wp_normalize_path( $f->getPathname() );
+					$rel  = $label . substr( $path, strlen( $dir ) + 1 );
+					if ( self::is_php_upload( $path ) ) {
+						$php[]   = $rel;
+						$paths[] = $f->isLink() ? '' : $path;
+					} elseif ( self::enables_php( $path ) ) {
+						$handlers[] = $rel;
+					}
+				}
+			} catch ( Exception $e ) {
+				$complete = false;
+			}
+		}
+
+		$findings = array();
+		if ( $php ) {
+			$findings[] = DMSC_Report::finding(
+				'uploads-php',
+				'integrity',
+				'high',
+				__( 'PHP files in the uploads folder', 'dottor-marc-security-checkup' ),
+				__( 'WordPress saves only images and documents there: a PHP file is often a backdoor left after an attack. Some plugins do keep templates, caches or logs in PHP files there. Empty index.php files are not listed.', 'dottor-marc-security-checkup' ),
+				__( 'Check each file without opening it in the browser. If nobody knows where it comes from, treat the site as compromised: deleting the file does not close the way it came in.', 'dottor-marc-security-checkup' ),
+				$php,
+				$paths
+			);
+		}
+		if ( $handlers ) {
+			$findings[] = DMSC_Report::finding(
+				'uploads-php-handler',
+				'integrity',
+				'high',
+				__( 'Server settings in the uploads folder make PHP run', 'dottor-marc-security-checkup' ),
+				__( 'These files tell the server to run PHP in this folder, even inside files that look like images, or to load a PHP file with every page. Attackers use them to hide a backdoor.', 'dottor-marc-security-checkup' ),
+				__( 'Open them with an editor, by FTP or from the host panel, and remove the lines nobody added on purpose.', 'dottor-marc-security-checkup' ),
+				$handlers
+			);
+		}
+		if ( ! $complete ) {
+			$findings[] = DMSC_Report::finding(
+				'uploads-unknown',
+				'integrity',
+				'unknown',
+				$title,
+				__( 'The uploads folder could not be examined completely: it has too many files, or folders that cannot be read or are links to other places. What is listed was found; the rest was not checked.', 'dottor-marc-security-checkup' )
+			);
+		} elseif ( ! $findings ) {
+			$findings[] = DMSC_Report::finding( 'uploads-ok', 'integrity', 'ok', __( 'No PHP files in the uploads folder', 'dottor-marc-security-checkup' ) );
+		}
+		return $findings;
+	}
+
+	/**
+	 * Uploads folder, without a trailing slash. Empty if WordPress does not
+	 * report one or if it also contains code, where PHP files are normal.
+	 *
+	 * @return string
+	 */
+	public static function uploads_dir() {
+		$upload = wp_get_upload_dir();
+		if ( ! empty( $upload['error'] ) || empty( $upload['basedir'] ) ) {
+			return '';
+		}
+		$dir  = untrailingslashit( wp_normalize_path( $upload['basedir'] ) );
+		$real = trailingslashit( self::real( $dir ) );
+		foreach ( array( ABSPATH, WP_CONTENT_DIR, WP_PLUGIN_DIR, WPMU_PLUGIN_DIR, get_theme_root() ) as $code ) {
+			if ( 0 === strpos( trailingslashit( self::real( $code ) ), $real ) ) {
+				return '';
+			}
+		}
+		return $dir;
+	}
+
+	/**
+	 * Real path, normalized; the path itself if it does not exist.
+	 *
+	 * @param string $path Path.
+	 * @return string
+	 */
+	private static function real( $path ) {
+		$real = realpath( $path );
+		return wp_normalize_path( $real ? $real : $path );
+	}
+
+	/**
+	 * Whether a file is, now, PHP inside the uploads folder.
+	 *
+	 * @param string $real Real path, normalized.
+	 * @return bool
+	 */
+	public static function is_uploads_php( $real ) {
+		$dir = self::uploads_dir();
+		return '' !== $dir && 0 === strpos( $real, trailingslashit( self::real( $dir ) ) ) && self::is_php_upload( $real );
+	}
+
+	/**
+	 * Whether a file is PHP by its name and does something.
+	 *
+	 * @param string $path Path.
+	 * @return bool
+	 */
+	private static function is_php_upload( $path ) {
+		$name = basename( $path );
+		return preg_match( self::DISGUISED, $name ) || ( preg_match( self::EXECUTABLE, $name ) && ! self::does_nothing( $path ) );
+	}
+
+	/**
+	 * Whether a PHP file has only comments and exit, like the index.php files
+	 * ("Silence is golden") that plugins add to hide the contents of a folder.
+	 *
+	 * @param string $path Path.
+	 * @return bool False also when the file cannot be read.
+	 */
+	private static function does_nothing( $path ) {
+		if ( ! function_exists( 'token_get_all' ) || ! is_readable( $path ) || filesize( $path ) > 4096 ) {
+			return false;
+		}
+		foreach ( token_get_all( self::read( $path ) ) as $token ) {
+			if ( is_string( $token ) ) {
+				if ( ! in_array( $token, array( ';', '(', ')' ), true ) ) {
+					return false;
+				}
+			} elseif ( T_INLINE_HTML === $token[0] ) {
+				if ( '' !== trim( $token[1] ) ) {
+					return false;
+				}
+			} elseif ( ! in_array( $token[0], array( T_OPEN_TAG, T_CLOSE_TAG, T_WHITESPACE, T_COMMENT, T_DOC_COMMENT, T_EXIT ), true ) ) {
+				return false;
+			}
+		}
+		return true;
+	}
+
+	/**
+	 * Part of a file of the site, 64 KB from the beginning if not specified.
+	 *
+	 * @param string $path   Path.
+	 * @param int    $offset First byte.
+	 * @param int    $length Most bytes.
+	 * @return string Empty if it cannot be read.
+	 */
+	public static function read( $path, $offset = 0, $length = 65536 ) {
+		return (string) file_get_contents( $path, false, null, $offset, $length ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents -- Local file, not a URL.
+	}
+
+	/**
+	 * Whether a .htaccess or .user.ini makes the server run PHP. The usual
+	 * protections (engine off, text/plain, deny) do not match.
+	 *
+	 * @param string $path Path.
+	 * @return bool
+	 */
+	private static function enables_php( $path ) {
+		$rules = array(
+			'.htaccess' => '/^\s*((AddHandler|SetHandler|AddType|ForceType)\s+["\']?[^\s"\']*(php|fcgi:)|php_value\s+auto_(prepend|append)_file\b)/mi',
+			'.user.ini' => '/^\s*auto_(prepend|append)_file\s*=/mi',
+		);
+		$name  = strtolower( basename( $path ) );
+		if ( ! isset( $rules[ $name ] ) || ! is_readable( $path ) ) {
+			return false;
+		}
+		return (bool) preg_match( $rules[ $name ], self::read( $path ) );
 	}
 
 	/**

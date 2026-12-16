@@ -21,7 +21,7 @@ class DMSC_Fix {
 	/**
 	 * Findings whose files can be deleted.
 	 */
-	const DELETE = array( 'served-backup', 'served-log', 'served-archive', 'backup-public-plugin', 'version-files', 'secret-files', 'core-extra-php', 'root-extra-php' );
+	const DELETE = array( 'served-backup', 'served-log', 'served-archive', 'backup-public-plugin', 'version-files', 'secret-files', 'core-extra-php', 'root-extra-php', 'uploads-php' );
 
 	/**
 	 * Findings solved by a protection: id => key in DMSC_Protect.
@@ -279,6 +279,8 @@ class DMSC_Fix {
 			case 'core-extra-php':
 			case 'root-extra-php':
 				return 0 === strpos( $real, $root ) && DMSC_Integrity::is_unknown_php( substr( $real, strlen( $root ) ) );
+			case 'uploads-php':
+				return DMSC_Integrity::is_uploads_php( $real );
 			case 'served-backup':
 			case 'served-log':
 			case 'served-archive':

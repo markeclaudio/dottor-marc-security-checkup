@@ -2,9 +2,9 @@
 # This file is distributed under the GPL-2.0-or-later.
 msgid ""
 msgstr ""
-"Project-Id-Version: Dottor Marc Security Checkup 1.0.5\n"
+"Project-Id-Version: Dottor Marc Security Checkup 1.1.0\n"
 "Report-Msgid-Bugs-To: https://wordpress.org/support/plugin/dottor-marc-security-checkup\n"
-"POT-Creation-Date: 2026-12-16 14:10+0000\n"
+"POT-Creation-Date: 2026-12-16 15:03+0000\n"
 "MIME-Version: 1.0\n"
 "Content-Type: text/plain; charset=UTF-8\n"
 "Content-Transfer-Encoding: 8bit\n"
@@ -371,15 +371,15 @@ msgid "The report has changed: reload the page and try again."
 msgstr ""
 
 #: includes/class-dmsc-fix.php:229
-#: includes/class-dmsc-plugin.php:164
+#: includes/class-dmsc-plugin.php:166
 msgid "Select at least one line."
 msgstr ""
 
-#: includes/class-dmsc-fix.php:340
+#: includes/class-dmsc-fix.php:342
 msgid "The permissions could not be changed from here: change them with your host panel or by FTP."
 msgstr ""
 
-#: includes/class-dmsc-fix.php:369
+#: includes/class-dmsc-fix.php:371
 msgid "The plugin could not be reinstalled: delete it and install it again from Plugins > Add New."
 msgstr ""
 
@@ -391,443 +391,503 @@ msgstr ""
 msgid "Some requests of the site to itself got no usable answer (time-out, server error, refused or redirected request), so this check could not be completed from here. It is not a pass: it has to be verified from outside."
 msgstr ""
 
-#: includes/class-dmsc-integrity.php:62
+#: includes/class-dmsc-integrity.php:75
 msgid "Core integrity not verifiable"
 msgstr ""
 
-#: includes/class-dmsc-integrity.php:63
-#: includes/class-dmsc-integrity.php:239
+#: includes/class-dmsc-integrity.php:76
+#: includes/class-dmsc-integrity.php:252
 msgid "The official checksums could not be downloaded from wordpress.org (the site may not reach the internet, or this version is not an official release)."
 msgstr ""
 
-#: includes/class-dmsc-integrity.php:103
+#: includes/class-dmsc-integrity.php:116
 msgid "WordPress core files have been modified"
 msgstr ""
 
-#: includes/class-dmsc-integrity.php:104
+#: includes/class-dmsc-integrity.php:117
 msgid "These files differ from the official release. WordPress core files should never be edited: a change is often the sign of a compromise, but it can also come from a manual edit or an incomplete update."
 msgstr ""
 
-#: includes/class-dmsc-integrity.php:105
+#: includes/class-dmsc-integrity.php:118
 msgid "Find out who changed these files and why. If nobody did it on purpose, treat the site as compromised: reinstall WordPress from Dashboard > Updates (\"Re-install\"), change all passwords and look for the entry point."
 msgstr ""
 
-#: includes/class-dmsc-integrity.php:115
+#: includes/class-dmsc-integrity.php:128
 msgid "WordPress core files are missing"
 msgstr ""
 
-#: includes/class-dmsc-integrity.php:116
+#: includes/class-dmsc-integrity.php:129
 msgid "These files are part of the official release but are not on the site: an update may have been interrupted, or someone deleted them."
 msgstr ""
 
-#: includes/class-dmsc-integrity.php:117
+#: includes/class-dmsc-integrity.php:130
 msgid "Reinstall WordPress from Dashboard > Updates (\"Re-install\")."
 msgstr ""
 
-#: includes/class-dmsc-integrity.php:138
+#: includes/class-dmsc-integrity.php:151
 msgid "Unknown PHP files inside wp-admin or wp-includes"
 msgstr ""
 
-#: includes/class-dmsc-integrity.php:139
+#: includes/class-dmsc-integrity.php:152
 msgid "WordPress never puts these files there and no plugin should. Hiding a backdoor among core files is a common technique."
 msgstr ""
 
-#: includes/class-dmsc-integrity.php:140
+#: includes/class-dmsc-integrity.php:153
 msgid "Check each file: if nobody knows where it comes from, investigate it as a possible compromise."
 msgstr ""
 
-#: includes/class-dmsc-integrity.php:159
+#: includes/class-dmsc-integrity.php:172
 msgid "PHP files in the site root that are not part of WordPress"
 msgstr ""
 
-#: includes/class-dmsc-integrity.php:160
+#: includes/class-dmsc-integrity.php:173
 msgid "They may be legitimate (hosting tools, verification files) but they are also where uploaded web shells usually end up."
 msgstr ""
 
-#: includes/class-dmsc-integrity.php:161
+#: includes/class-dmsc-integrity.php:174
 msgid "Make sure you know what each file is for and remove the ones nobody uses."
 msgstr ""
 
 #. translators: %s: WordPress version.
-#: includes/class-dmsc-integrity.php:174
+#: includes/class-dmsc-integrity.php:187
 #, php-format
 msgid "WordPress %s core files match the official release"
 msgstr ""
 
 #. translators: 1: plugin name, 2: version.
-#: includes/class-dmsc-integrity.php:228
+#: includes/class-dmsc-integrity.php:241
 #, php-format
 msgid "%1$s %2$s: integrity not verifiable"
 msgstr ""
 
-#: includes/class-dmsc-integrity.php:250
+#: includes/class-dmsc-integrity.php:263
 msgid "No official checksums for this plugin and version: it is not hosted on wordpress.org (premium or custom plugin) or this version is not published there."
 msgstr ""
 
 #. translators: 1: plugin name, 2: version.
-#: includes/class-dmsc-integrity.php:278
+#: includes/class-dmsc-integrity.php:291
 #, php-format
 msgid "%1$s %2$s: files differ from wordpress.org"
 msgstr ""
 
-#: includes/class-dmsc-integrity.php:282
+#: includes/class-dmsc-integrity.php:295
 msgid "These files are not the ones published on wordpress.org for this version. A developer may have edited them on purpose; if nobody did, the site may have been compromised."
 msgstr ""
 
-#: includes/class-dmsc-integrity.php:283
+#: includes/class-dmsc-integrity.php:296
 msgid "If the changes were not made on purpose, delete the plugin folder, reinstall it from wordpress.org and investigate how the files were changed."
 msgstr ""
 
 #. translators: 1: plugin name, 2: version.
-#: includes/class-dmsc-integrity.php:294
+#: includes/class-dmsc-integrity.php:307
 #, php-format
 msgid "%1$s %2$s: PHP files that are not part of the plugin"
 msgstr ""
 
-#: includes/class-dmsc-integrity.php:298
+#: includes/class-dmsc-integrity.php:311
 msgid "The official package of this version does not contain these files."
 msgstr ""
 
-#: includes/class-dmsc-integrity.php:299
+#: includes/class-dmsc-integrity.php:312
 msgid "Check where they come from; reinstalling the plugin from wordpress.org removes them."
 msgstr ""
 
+#: includes/class-dmsc-integrity.php:329
+msgid "PHP in the uploads folder not verifiable"
+msgstr ""
+
+#: includes/class-dmsc-integrity.php:338
+msgid "WordPress does not report a usable uploads folder, or the folder also contains WordPress, its plugins or its themes: PHP files there cannot be told apart."
+msgstr ""
+
+#: includes/class-dmsc-integrity.php:387
+msgid "PHP files in the uploads folder"
+msgstr ""
+
+#: includes/class-dmsc-integrity.php:388
+msgid "WordPress saves only images and documents there: a PHP file is often a backdoor left after an attack. Some plugins do keep templates, caches or logs in PHP files there. Empty index.php files are not listed."
+msgstr ""
+
+#: includes/class-dmsc-integrity.php:389
+msgid "Check each file without opening it in the browser. If nobody knows where it comes from, treat the site as compromised: deleting the file does not close the way it came in."
+msgstr ""
+
+#: includes/class-dmsc-integrity.php:399
+msgid "Server settings in the uploads folder make PHP run"
+msgstr ""
+
+#: includes/class-dmsc-integrity.php:400
+msgid "These files tell the server to run PHP in this folder, even inside files that look like images, or to load a PHP file with every page. Attackers use them to hide a backdoor."
+msgstr ""
+
+#: includes/class-dmsc-integrity.php:401
+msgid "Open them with an editor, by FTP or from the host panel, and remove the lines nobody added on purpose."
+msgstr ""
+
+#: includes/class-dmsc-integrity.php:411
+msgid "The uploads folder could not be examined completely: it has too many files, or folders that cannot be read or are links to other places. What is listed was found; the rest was not checked."
+msgstr ""
+
+#: includes/class-dmsc-integrity.php:414
+msgid "No PHP files in the uploads folder"
+msgstr ""
+
 #. translators: 1: PHP version, 2: date.
-#: includes/class-dmsc-integrity.php:324
+#: includes/class-dmsc-integrity.php:549
 #, php-format
 msgid "PHP %1$s no longer receives security fixes (since %2$s)"
 msgstr ""
 
-#: includes/class-dmsc-integrity.php:328
+#: includes/class-dmsc-integrity.php:553
 msgid "Vulnerabilities found in this PHP version are not fixed any more."
 msgstr ""
 
-#: includes/class-dmsc-integrity.php:329
+#: includes/class-dmsc-integrity.php:554
 msgid "Ask your host to move the site to a supported PHP version, after testing it on a staging copy."
 msgstr ""
 
 #. translators: 1: PHP version, 2: date.
-#: includes/class-dmsc-integrity.php:338
+#: includes/class-dmsc-integrity.php:563
 #, php-format
 msgid "PHP %1$s stops receiving security fixes on %2$s"
 msgstr ""
 
-#: includes/class-dmsc-integrity.php:343
+#: includes/class-dmsc-integrity.php:568
 msgid "Plan the upgrade with your host."
 msgstr ""
 
 #. translators: 1: installed version, 2: latest version.
-#: includes/class-dmsc-integrity.php:356
+#: includes/class-dmsc-integrity.php:581
 #, php-format
 msgid "WordPress %1$s is not the latest version (%2$s)"
 msgstr ""
 
-#: includes/class-dmsc-integrity.php:360
+#: includes/class-dmsc-integrity.php:585
 msgid "Minor releases (for example 6.5.1 to 6.5.2) are mostly security fixes and should be installed as soon as they come out."
 msgstr ""
 
-#: includes/class-dmsc-integrity.php:361
+#: includes/class-dmsc-integrity.php:586
 msgid "Update from Dashboard > Updates."
 msgstr ""
 
-#: includes/class-dmsc-integrity.php:368
+#: includes/class-dmsc-integrity.php:593
 msgid "inactive"
 msgstr ""
 
-#: includes/class-dmsc-integrity.php:381
+#: includes/class-dmsc-integrity.php:606
 msgid "Plugins or themes with an update available"
 msgstr ""
 
-#: includes/class-dmsc-integrity.php:382
+#: includes/class-dmsc-integrity.php:607
 msgid "Most attacks on WordPress sites use vulnerabilities in plugins that have already been fixed. Inactive plugins count too: their files are still reachable."
 msgstr ""
 
-#: includes/class-dmsc-integrity.php:383
+#: includes/class-dmsc-integrity.php:608
 msgid "Update them, and delete the inactive ones you do not use."
 msgstr ""
 
-#: includes/class-dmsc-integrity.php:394
+#: includes/class-dmsc-integrity.php:619
 msgid "Automatic updates are disabled, security releases included"
 msgstr ""
 
-#: includes/class-dmsc-integrity.php:395
+#: includes/class-dmsc-integrity.php:620
 msgid "AUTOMATIC_UPDATER_DISABLED or DISALLOW_FILE_MODS stop even the minor security releases of WordPress."
 msgstr ""
 
-#: includes/class-dmsc-integrity.php:396
+#: includes/class-dmsc-integrity.php:621
 msgid "Re-enable them unless updates are managed by your host or by a deployment process."
 msgstr ""
 
-#: includes/class-dmsc-integrity.php:403
+#: includes/class-dmsc-integrity.php:628
 msgid "Automatic WordPress security releases are disabled"
 msgstr ""
 
-#: includes/class-dmsc-integrity.php:404
+#: includes/class-dmsc-integrity.php:629
 msgid "WP_AUTO_UPDATE_CORE is false in wp-config.php."
 msgstr ""
 
-#: includes/class-dmsc-integrity.php:405
+#: includes/class-dmsc-integrity.php:630
 msgid "Set it to 'minor' at least."
 msgstr ""
 
 #. translators: 1: plugins with automatic updates, 2: total plugins.
-#: includes/class-dmsc-integrity.php:417
+#: includes/class-dmsc-integrity.php:642
 #, php-format
 msgid "Automatic updates enabled for %1$d of %2$d plugins"
 msgstr ""
 
-#: includes/class-dmsc-plugin.php:58
-#: includes/class-dmsc-plugin.php:366
+#: includes/class-dmsc-plugin.php:59
+#: includes/class-dmsc-plugin.php:390
 msgid "Dottor Marc Security Checkup"
 msgstr ""
 
-#: includes/class-dmsc-plugin.php:59
+#: includes/class-dmsc-plugin.php:60
 msgid "Security Checkup"
 msgstr ""
 
-#: includes/class-dmsc-plugin.php:94
+#: includes/class-dmsc-plugin.php:95
 msgid "Run checkup"
 msgstr ""
 
-#: includes/class-dmsc-plugin.php:165
-msgid "Working…"
-msgstr ""
-
-#: includes/class-dmsc-plugin.php:166
-msgid "The fix did not work. Reload the page and try again."
-msgstr ""
-
 #: includes/class-dmsc-plugin.php:167
-msgid "Starting…"
+msgid "(empty file)"
 msgstr ""
 
 #: includes/class-dmsc-plugin.php:168
-msgid "Saving the report…"
+msgid "The file could not be read. Reload the page and try again."
 msgstr ""
 
 #: includes/class-dmsc-plugin.php:169
+msgid "Working…"
+msgstr ""
+
+#: includes/class-dmsc-plugin.php:170
+msgid "The fix did not work. Reload the page and try again."
+msgstr ""
+
+#: includes/class-dmsc-plugin.php:171
+msgid "Starting…"
+msgstr ""
+
+#: includes/class-dmsc-plugin.php:172
+msgid "Saving the report…"
+msgstr ""
+
+#: includes/class-dmsc-plugin.php:173
 msgid "The checkup stopped with an error. Reload the page and try again."
 msgstr ""
 
-#: includes/class-dmsc-plugin.php:194
+#: includes/class-dmsc-plugin.php:198
 msgid "Versions and updates"
 msgstr ""
 
-#: includes/class-dmsc-plugin.php:195
+#: includes/class-dmsc-plugin.php:199
 msgid "WordPress core files"
 msgstr ""
 
+#: includes/class-dmsc-plugin.php:200
+msgid "PHP in the uploads folder"
+msgstr ""
+
 #. translators: %s: plugin name.
-#: includes/class-dmsc-plugin.php:202
+#: includes/class-dmsc-plugin.php:207
 #, php-format
 msgid "Plugin files: %s"
 msgstr ""
 
-#: includes/class-dmsc-plugin.php:206
+#: includes/class-dmsc-plugin.php:211
 msgid "Users, roles and capabilities"
 msgstr ""
 
-#: includes/class-dmsc-plugin.php:207
+#: includes/class-dmsc-plugin.php:212
 #: includes/class-dmsc-report.php:81
 msgid "Authentication surface"
 msgstr ""
 
-#: includes/class-dmsc-plugin.php:208
+#: includes/class-dmsc-plugin.php:213
 msgid "Files served to visitors"
 msgstr ""
 
 #. translators: 1: number of lines fixed, 2: list of lines not fixed.
-#: includes/class-dmsc-plugin.php:295
+#: includes/class-dmsc-plugin.php:302
 #, php-format
 msgid "Fixed: %1$d. Not possible from here: %2$s"
 msgstr ""
 
-#: includes/class-dmsc-plugin.php:325
+#: includes/class-dmsc-plugin.php:349
 msgid "Plugin files match wordpress.org"
 msgstr ""
 
-#: includes/class-dmsc-plugin.php:359
+#: includes/class-dmsc-plugin.php:383
 msgid "Checkup"
 msgstr ""
 
-#: includes/class-dmsc-plugin.php:360
+#: includes/class-dmsc-plugin.php:384
 msgid "Inventory"
 msgstr ""
 
-#: includes/class-dmsc-plugin.php:361
+#: includes/class-dmsc-plugin.php:385
 msgid "Protections"
 msgstr ""
 
-#: includes/class-dmsc-plugin.php:362
+#: includes/class-dmsc-plugin.php:386
 msgid "Dottor Box"
 msgstr ""
 
-#: includes/class-dmsc-plugin.php:395
+#: includes/class-dmsc-plugin.php:419
 msgid "Run the checkup"
 msgstr ""
 
 #. translators: %s: date and time.
-#: includes/class-dmsc-plugin.php:403
+#: includes/class-dmsc-plugin.php:427
 #, php-format
 msgid "Last checkup: %s"
 msgstr ""
 
-#: includes/class-dmsc-plugin.php:412
+#: includes/class-dmsc-plugin.php:436
 msgid "The checkup looks for modified core and plugin files, risky users and roles, weak spots in authentication and files that should not be downloadable. The checkup only reads: nothing on the site is changed unless you choose a fix."
 msgstr ""
 
-#: includes/class-dmsc-plugin.php:417
+#: includes/class-dmsc-plugin.php:441
 msgid "You fixed something after this checkup: run it again to verify the result."
 msgstr ""
 
-#: includes/class-dmsc-plugin.php:447
+#: includes/class-dmsc-plugin.php:471
 msgid "What a plugin cannot see"
 msgstr ""
 
-#: includes/class-dmsc-plugin.php:448
+#: includes/class-dmsc-plugin.php:472
 msgid "Some risks are only visible from outside the site, and some vulnerabilities are known before they are public. Dottor Box checks the site from outside every week and tells you what to fix."
 msgstr ""
 
-#: includes/class-dmsc-plugin.php:449
+#: includes/class-dmsc-plugin.php:473
 msgid "Discover Dottor Box"
 msgstr ""
 
-#: includes/class-dmsc-plugin.php:466
+#: includes/class-dmsc-plugin.php:490
 msgid "What to do:"
 msgstr ""
 
 #. translators: %d: number of items.
-#: includes/class-dmsc-plugin.php:478
+#: includes/class-dmsc-plugin.php:502
 #, php-format
 msgid "%d item"
 msgid_plural "%d items"
 msgstr[0] ""
 msgstr[1] ""
 
-#: includes/class-dmsc-plugin.php:505
+#: includes/class-dmsc-plugin.php:520
+msgid "View"
+msgstr ""
+
+#: includes/class-dmsc-plugin.php:529
+msgid "Current setting"
+msgstr ""
+
+#: includes/class-dmsc-plugin.php:548
 msgid "Go to the WordPress screen"
 msgstr ""
 
 #. translators: %s: side effect of the protection.
-#: includes/class-dmsc-plugin.php:515
+#: includes/class-dmsc-plugin.php:558
 #, php-format
 msgid "%s You can switch it off in the Protections tab. Continue?"
 msgstr ""
 
-#: includes/class-dmsc-plugin.php:532
+#: includes/class-dmsc-plugin.php:575
 msgid "Protections work while this plugin is active. They do not change any file: switch one off and the site goes back to how it was."
 msgstr ""
 
-#: includes/class-dmsc-plugin.php:556
+#: includes/class-dmsc-plugin.php:599
 msgid "yes"
 msgstr ""
 
-#: includes/class-dmsc-plugin.php:557
+#: includes/class-dmsc-plugin.php:600
 msgid "no"
 msgstr ""
 
-#: includes/class-dmsc-plugin.php:560
+#: includes/class-dmsc-plugin.php:603
 msgid "WordPress"
 msgstr ""
 
-#: includes/class-dmsc-plugin.php:561
+#: includes/class-dmsc-plugin.php:604
 msgid "PHP"
 msgstr ""
 
-#: includes/class-dmsc-plugin.php:562
+#: includes/class-dmsc-plugin.php:605
 msgid "Database"
 msgstr ""
 
-#: includes/class-dmsc-plugin.php:563
+#: includes/class-dmsc-plugin.php:606
 msgid "Web server"
 msgstr ""
 
-#: includes/class-dmsc-plugin.php:564
+#: includes/class-dmsc-plugin.php:607
 msgid "Language"
 msgstr ""
 
-#: includes/class-dmsc-plugin.php:565
+#: includes/class-dmsc-plugin.php:608
 msgid "Multisite"
 msgstr ""
 
 #. translators: %d: number of plugins.
-#: includes/class-dmsc-plugin.php:572
+#: includes/class-dmsc-plugin.php:615
 #, php-format
 msgid "Plugins (%d)"
 msgstr ""
 
-#: includes/class-dmsc-plugin.php:574
+#: includes/class-dmsc-plugin.php:617
 msgid "Plugin"
 msgstr ""
 
-#: includes/class-dmsc-plugin.php:574
-#: includes/class-dmsc-plugin.php:593
+#: includes/class-dmsc-plugin.php:617
+#: includes/class-dmsc-plugin.php:636
 msgid "Version"
 msgstr ""
 
-#: includes/class-dmsc-plugin.php:574
-#: includes/class-dmsc-plugin.php:593
+#: includes/class-dmsc-plugin.php:617
+#: includes/class-dmsc-plugin.php:636
 msgid "Active"
 msgstr ""
 
-#: includes/class-dmsc-plugin.php:574
-#: includes/class-dmsc-plugin.php:593
+#: includes/class-dmsc-plugin.php:617
+#: includes/class-dmsc-plugin.php:636
 msgid "Update"
 msgstr ""
 
-#: includes/class-dmsc-plugin.php:574
+#: includes/class-dmsc-plugin.php:617
 msgid "Auto-update"
 msgstr ""
 
 #. translators: %d: number of themes.
-#: includes/class-dmsc-plugin.php:591
+#: includes/class-dmsc-plugin.php:634
 #, php-format
 msgid "Themes (%d)"
 msgstr ""
 
-#: includes/class-dmsc-plugin.php:593
+#: includes/class-dmsc-plugin.php:636
 msgid "Theme"
 msgstr ""
 
-#: includes/class-dmsc-plugin.php:598
+#: includes/class-dmsc-plugin.php:641
 msgid "parent"
 msgstr ""
 
-#: includes/class-dmsc-plugin.php:611
+#: includes/class-dmsc-plugin.php:654
 msgid "Must-use plugins and drop-ins"
 msgstr ""
 
-#: includes/class-dmsc-plugin.php:632
+#: includes/class-dmsc-plugin.php:675
 msgid "Verification by Dottor Box"
 msgstr ""
 
-#: includes/class-dmsc-plugin.php:634
+#: includes/class-dmsc-plugin.php:677
 msgid "Allow the Dottor Box scanner to read the inventory of this site"
 msgstr ""
 
-#: includes/class-dmsc-plugin.php:635
+#: includes/class-dmsc-plugin.php:678
 msgid "Off by default. When on, the site answers only requests signed by Dottor Box for this site address, at most five minutes old and never repeated; any other request gets \"not found\". The answer is encrypted and contains the versions of WordPress, PHP, plugins and themes and the findings of a checkup run at that moment, never user names, e-mail addresses, passwords or content. The site never contacts Dottor Box by itself."
 msgstr ""
 
 #. translators: %s: date and time.
-#: includes/class-dmsc-plugin.php:640
+#: includes/class-dmsc-plugin.php:683
 #, php-format
 msgid "Last verification by Dottor Box: %s"
 msgstr ""
 
-#: includes/class-dmsc-plugin.php:643
+#: includes/class-dmsc-plugin.php:686
 msgid "Dottor Box has never verified this site."
 msgstr ""
 
-#: includes/class-dmsc-plugin.php:646
+#: includes/class-dmsc-plugin.php:689
 msgid "Badge"
 msgstr ""
 
-#: includes/class-dmsc-plugin.php:653
+#: includes/class-dmsc-plugin.php:696
 msgid "Show \"Site protected by Dottor Marc\" in the site footer"
 msgstr ""
 
-#: includes/class-dmsc-plugin.php:654
+#: includes/class-dmsc-plugin.php:697
 msgid "Available only while Dottor Box is verifying the site (a verification in the last 30 days). The badge links to Dottor Box (my.dottorbox.it)."
 msgstr ""
 
@@ -1021,4 +1081,31 @@ msgstr ""
 
 #: includes/class-dmsc-users.php:274
 msgid "Install a two-factor plugin and require it at least for administrators."
+msgstr ""
+
+#. translators: %s: size, e.g. 5.7 MB.
+#: includes/class-dmsc-view.php:102
+#, php-format
+msgid "[… %s not shown …]"
+msgstr ""
+
+#. translators: 1: size, 2: date and time, 3: permissions, e.g. 0644.
+#: includes/class-dmsc-view.php:109
+#, php-format
+msgid "%1$s, modified on %2$s, permissions %3$s"
+msgstr ""
+
+#: includes/class-dmsc-view.php:117
+msgid "The file cannot be shown: it is no longer there, it cannot be read or your user may not see it."
+msgstr ""
+
+#. translators: %d: number of characters.
+#: includes/class-dmsc-view.php:190
+#, php-format
+msgid "%d characters (the value is not shown)"
+msgstr ""
+
+#: includes/class-dmsc-view.php:192
+#: includes/class-dmsc-view.php:208
+msgid "not defined"
 msgstr ""

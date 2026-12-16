@@ -35,6 +35,7 @@ class DMSC_Plugin {
 			add_action( 'wp_ajax_dmsc_step', array( __CLASS__, 'ajax_step' ) );
 			add_action( 'wp_ajax_dmsc_finish', array( __CLASS__, 'ajax_finish' ) );
 			add_action( 'wp_ajax_dmsc_fix', array( __CLASS__, 'ajax_fix' ) );
+			add_action( 'wp_ajax_dmsc_view', array( __CLASS__, 'ajax_view' ) );
 			add_filter( 'plugin_action_links_' . plugin_basename( DMSC_FILE ), array( __CLASS__, 'action_links' ) );
 		}
 	}
@@ -160,8 +161,11 @@ class DMSC_Plugin {
 				'ajax'  => admin_url( 'admin-ajax.php' ),
 				'nonce' => wp_create_nonce( 'dmsc_run' ),
 				'fix'   => wp_create_nonce( 'dmsc_fix' ),
+				'view'  => wp_create_nonce( 'dmsc_view' ),
 				'i18n'  => array(
 					'select'   => __( 'Select at least one line.', 'dottor-marc-security-checkup' ),
+					'empty'    => __( '(empty file)', 'dottor-marc-security-checkup' ),
+					'noview'   => __( 'The file could not be read. Reload the page and try again.', 'dottor-marc-security-checkup' ),
 					'fixing'   => __( 'Working…', 'dottor-marc-security-checkup' ),
 					'failed'   => __( 'The fix did not work. Reload the page and try again.', 'dottor-marc-security-checkup' ),
 					'starting' => __( 'Starting…', 'dottor-marc-security-checkup' ),
@@ -193,6 +197,7 @@ class DMSC_Plugin {
 		$steps = array(
 			array( 'versions', __( 'Versions and updates', 'dottor-marc-security-checkup' ) ),
 			array( 'core', __( 'WordPress core files', 'dottor-marc-security-checkup' ) ),
+			array( 'uploads', __( 'PHP in the uploads folder', 'dottor-marc-security-checkup' ) ),
 		);
 		foreach ( get_plugins() as $file => $data ) {
 			if ( '.' !== dirname( $file ) ) {
@@ -233,6 +238,8 @@ class DMSC_Plugin {
 			$found = DMSC_Integrity::versions();
 		} elseif ( 'core' === $step ) {
 			$found = DMSC_Integrity::core();
+		} elseif ( 'uploads' === $step ) {
+			$found = DMSC_Integrity::uploads();
 		} elseif ( 0 === strpos( $step, 'plugin:' ) ) {
 			$found = DMSC_Integrity::plugin( substr( $step, 7 ) );
 		} elseif ( 'users' === $step ) {
@@ -303,6 +310,23 @@ class DMSC_Plugin {
 	}
 
 	/**
+	 * Content of a file of the report.
+	 */
+	public static function ajax_view() {
+		check_ajax_referer( 'dmsc_view', 'nonce' );
+		if ( ! current_user_can( 'manage_options' ) ) {
+			wp_send_json_error( null, 403 );
+		}
+		$id     = isset( $_POST['id'] ) ? sanitize_text_field( wp_unslash( $_POST['id'] ) ) : '';
+		$item   = isset( $_POST['item'] ) ? sanitize_key( $_POST['item'] ) : '';
+		$result = DMSC_View::file( $id, $item );
+		if ( is_wp_error( $result ) ) {
+			wp_send_json_error( array( 'message' => $result->get_error_message() ) );
+		}
+		wp_send_json_success( $result, null, JSON_HEX_TAG | JSON_HEX_AMP ); // Never HTML, even if opened directly.
+	}
+
+	/**
 	 * One summary line when the plugins that could be verified have no finding.
 	 * Plugins without checksums do not count: they have a line of their own.
 	 *
@@ -335,7 +359,7 @@ class DMSC_Plugin {
 		if ( ! function_exists( 'get_plugins' ) ) {
 			require_once ABSPATH . 'wp-admin/includes/plugin.php';
 		}
-		$findings = array_merge( DMSC_Integrity::versions(), DMSC_Integrity::core() );
+		$findings = array_merge( DMSC_Integrity::versions(), DMSC_Integrity::core(), DMSC_Integrity::uploads() );
 		$checked  = 0;
 		foreach ( array_keys( get_plugins() ) as $file ) {
 			if ( '.' !== dirname( $file ) ) {
@@ -480,12 +504,31 @@ class DMSC_Plugin {
 					)
 				)
 			);
+			$view = DMSC_View::allowed();
 			foreach ( $f['items'] as $i => $item ) {
+				echo '<li>';
 				if ( $choose && isset( $targets[ $i ] ) ) {
-					printf( '<li><label><input type="checkbox" class="dmsc-item" value="%s"> <code>%s</code></label></li>', esc_attr( md5( $item ) ), esc_html( $item ) );
+					printf( '<label><input type="checkbox" class="dmsc-item" value="%s"> <code>%s</code></label>', esc_attr( md5( $item ) ), esc_html( $item ) );
 				} else {
-					echo '<li><code>' . esc_html( $item ) . '</code></li>';
+					echo '<code>' . esc_html( $item ) . '</code>';
 				}
+				if ( $view && '' !== DMSC_View::path( $f, $i ) ) {
+					printf(
+						' <button type="button" class="button-link dmsc-view" data-id="%s" data-item="%s" aria-expanded="false">%s</button>',
+						esc_attr( $f['id'] ),
+						esc_attr( md5( $item ) ),
+						esc_html__( 'View', 'dottor-marc-security-checkup' )
+					);
+				}
+				echo '</li>';
+			}
+			echo '</ul></details>';
+		}
+		$settings = DMSC_View::settings( $f['id'] );
+		if ( $settings ) {
+			echo '<details><summary>' . esc_html__( 'Current setting', 'dottor-marc-security-checkup' ) . '</summary><ul>';
+			foreach ( $settings as $name => $value ) {
+				printf( '<li><code>%s</code>: <code>%s</code></li>', esc_html( $name ), esc_html( $value ) );
 			}
 			echo '</ul></details>';
 		}

@@ -44,13 +44,14 @@ Static classes, prefix `DMSC_`, one per file in `includes/`, loaded with `requir
 | `DMSC_Plugin` | Hooks, settings, admin page, step-by-step run over AJAX, `run_all()` |
 | `DMSC_Report` | Builds, sorts and stores findings |
 | `DMSC_Http` | Requests from the site to itself, as an anonymous visitor |
-| `DMSC_Integrity` | Versions, core and plugin files against the WordPress.org checksums |
+| `DMSC_Integrity` | Versions, core and plugin files against the WordPress.org checksums, PHP in the uploads folder (never requested: a backdoor would run) |
 | `DMSC_Users` | Roles, capabilities, administrators, two-factor |
 | `DMSC_Auth` | XML-RPC, user enumeration, application passwords, wp-config, HTTPS, salts |
 | `DMSC_Files` | Backups, logs, dumps and directory listings that are actually served |
 | `DMSC_Inventory` | Versions of WordPress, PHP, plugins and themes |
 | `DMSC_Remote` | Signed and encrypted endpoint for the Dottor Box scanner |
 | `DMSC_Fix` | Fixes applied from the report: which ones exist, who may use them, what they touch |
+| `DMSC_View` | Content of the reported files and current value of the settings, for the admin page only |
 | `DMSC_Protect` | Protections switched on and off by the administrator (filters, no file is changed) |
 | `DMSC_Badge` | Optional footer badge |
 
@@ -63,6 +64,7 @@ The checks run in two places: one AJAX request per step from the admin page (`aj
 - **Checks only read.** They write only the options and transients of the plugin. Everything that changes the site is in `DMSC_Fix`.
 - **A fix is always a choice.** It starts only from the admin page, with its own nonce, the right capability and a confirmation: never by itself, on a schedule or on request of Dottor Box.
 - **A fix does not trust the report.** The browser sends which lines were chosen, never a path; the target is checked again (`DMSC_Fix::deletable()`) before touching it. Links, `wp-config.php`, `.env` and `.git` are never deleted.
+- **A reported file is shown, never run.** `DMSC_View` reads it from the disk for users who can install plugins, and the page inserts it with `textContent`. It never shows `wp-config.php` or the value of the secret keys.
 - **A fix is not a pass.** It takes the finding out of the report; only a new checkup can say "OK".
 - **Never report a pass that was not verified.** If a check cannot run, return severity `unknown`, for example with `DMSC_Http::unknown()`. Before saying that something is not reachable, ask `DMSC_Http::conclusive()`.
 - **Exposed files are verified by requesting them**, not by reading permissions or configuration.

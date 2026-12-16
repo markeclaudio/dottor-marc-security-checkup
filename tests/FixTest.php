@@ -45,6 +45,7 @@ class FixTest extends DMSC_TestCase {
 			'secret-files'         => ABSPATH . 'wp-config.php.bak',
 			'core-extra-php'       => ABSPATH . 'wp-includes/dmsc-unknown.php',
 			'root-extra-php'       => ABSPATH . 'dmsc-root.php',
+			'uploads-php'          => wp_get_upload_dir()['basedir'] . '/dmsc-test/shell.php',
 		);
 		foreach ( $files as $id => $path ) {
 			$path = $this->make_file( $path );
@@ -64,6 +65,8 @@ class FixTest extends DMSC_TestCase {
 		$log     = $this->make_file( WP_CONTENT_DIR . '/dmsc-test/real.log' );
 		$config  = $this->make_file( ABSPATH . 'wp-config.php', '<?php' );
 		$env     = $this->make_file( ABSPATH . '.env', 'A=1' );
+		$photo   = $this->make_file( wp_get_upload_dir()['basedir'] . '/dmsc-test/photo.jpg' );
+		$silence = $this->make_file( wp_get_upload_dir()['basedir'] . '/dmsc-test/index.php', '<?php // Silence is golden.' );
 		$link    = WP_CONTENT_DIR . '/dmsc-test/link.log';
 		symlink( $outside, $link );
 		$this->will_delete( $link );
@@ -82,6 +85,10 @@ class FixTest extends DMSC_TestCase {
 			array( 'secret-files', $config ),
 			array( 'secret-files', $env ),
 			array( 'version-files', ABSPATH . 'index.php' ),
+			array( 'uploads-php', $php ),
+			array( 'uploads-php', ABSPATH . 'wp-login.php' ),
+			array( 'uploads-php', $photo ),
+			array( 'uploads-php', $silence ),
 		);
 		foreach ( $cases as $case ) {
 			$this->report( $case[0], array( 'f' ), array( $case[1] ) );
@@ -89,7 +96,7 @@ class FixTest extends DMSC_TestCase {
 			$this->assertSame( array( 'f' ), $r['failed'], implode( ' ', $case ) );
 			$this->assertNotNull( DMSC_Report::get( $case[0] ) );
 		}
-		foreach ( array( $outside, $php, $log, $config, $env, ABSPATH . 'wp-login.php', ABSPATH . 'wp-includes/version.php' ) as $path ) {
+		foreach ( array( $outside, $php, $log, $config, $env, $photo, $silence, ABSPATH . 'wp-login.php', ABSPATH . 'wp-includes/version.php' ) as $path ) {
 			$this->assertFileExists( $path );
 		}
 		$this->assertTrue( is_link( $link ) );

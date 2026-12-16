@@ -1,4 +1,4 @@
-/* Dottor Marc Security Checkup: runs the checkup one step per request, applies the fixes. */
+/* Dottor Marc Security Checkup: runs the checkup one step per request, applies the fixes, shows the files. */
 ( function () {
 	'use strict';
 
@@ -31,6 +31,59 @@
 		label.textContent = dmscData.i18n.error;
 		button.disabled = false;
 	}
+
+	document.querySelectorAll( '.dmsc-view' ).forEach( function ( view ) {
+		var box = null;
+
+		// Only textContent: the file may contain code meant for the browser.
+		function show( info, text ) {
+			box = document.createElement( 'div' );
+			box.className = 'dmsc-file';
+			var line = document.createElement( 'p' );
+			line.className = 'description';
+			line.textContent = info;
+			box.appendChild( line );
+			if ( null !== text ) {
+				var pre = document.createElement( 'pre' );
+				pre.tabIndex = 0;
+				pre.textContent = '' === text ? dmscData.i18n.empty : text;
+				box.appendChild( pre );
+			}
+			view.parentNode.appendChild( box );
+			view.setAttribute( 'aria-expanded', 'true' );
+		}
+
+		view.addEventListener( 'click', function () {
+			if ( box ) {
+				box.remove();
+				box = null;
+				view.setAttribute( 'aria-expanded', 'false' );
+				return;
+			}
+			view.disabled = true;
+			fetch( dmscData.ajax, {
+				method: 'POST',
+				credentials: 'same-origin',
+				body: new URLSearchParams( { action: 'dmsc_view', nonce: dmscData.view, id: view.dataset.id, item: view.dataset.item } )
+			} )
+				.then( function ( r ) {
+					return r.json();
+				} )
+				.then( function ( j ) {
+					if ( j && j.success ) {
+						show( j.data.info, j.data.text );
+					} else {
+						show( j && j.data && j.data.message ? j.data.message : dmscData.i18n.noview, null );
+					}
+				} )
+				.catch( function () {
+					show( dmscData.i18n.noview, null );
+				} )
+				.then( function () {
+					view.disabled = false;
+				} );
+		} );
+	} );
 
 	document.querySelectorAll( '.dmsc-apply' ).forEach( function ( apply ) {
 		var finding = apply.closest( '.dmsc-finding' );

@@ -4,7 +4,7 @@ Tags: security, integrity, checksum, hardening, audit
 Requires at least: 6.2
 Tested up to: 7.2
 Requires PHP: 7.4
-Stable tag: 1.0.5
+Stable tag: 1.1.0
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -19,6 +19,7 @@ Dottor Marc Security Checkup looks at your site the way an attacker would, and t
 * WordPress core files against the official wordpress.org checksums. Core files should never be edited: a modified file is reported as critical because it is often the sign of a compromise, though it can also come from a manual edit or an incomplete update.
 * Plugins hosted on wordpress.org against their official checksums, and PHP files that are not part of the plugin.
 * Unknown PHP files inside wp-admin, wp-includes and the site root.
+* PHP files in the uploads folder, where backdoors are often left, and server settings there that make PHP run. The files are never opened through the web.
 * PHP versions that no longer receive security fixes, outdated WordPress, plugins and themes, automatic updates.
 
 **Who can do what**
@@ -53,6 +54,7 @@ A backup copy inside a wordpress.org plugin that is identical to the published f
 * Reinstall a modified plugin from wordpress.org, same version.
 * Remove capabilities left in roles and users, restrict the permissions of wp-config.php.
 * Switch on protections that do not change any file and can be switched off at any time: block XML-RPC, hide usernames, disable application passwords, disable the plugin and theme editor.
+* Before deciding, read the reported file as text, without running it, or see the current value of the setting.
 * For everything else, a link to the WordPress screen that solves it or an explanation of what to do.
 
 Only administrators can apply a fix (on a network, only super administrators), one at a time and after a confirmation.
@@ -89,6 +91,11 @@ Some checks need the site to send requests to itself, and some hosts block them.
 No. The checkup runs only when you start it, one step at a time, from the Security Checkup menu.
 
 == Changelog ==
+
+= 1.1.0 =
+* New: PHP files in the uploads folder are reported, also when disguised as images (photo.php.jpg), and can be deleted from the report. The empty index.php files of many plugins are not reported.
+* New: .htaccess and .user.ini files in the uploads folder that make PHP run are reported.
+* New: "View" shows a reported file as text, without running it; findings about the configuration show the current setting.
 
 = 1.0.5 =
 * New: fixes from the report, chosen and confirmed by the administrator. Delete exposed and unknown files, reinstall a modified plugin, remove leftover capabilities, restrict wp-config.php.

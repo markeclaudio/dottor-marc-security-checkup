@@ -47,8 +47,11 @@ trait DMSC_Test_Helpers {
 
 	protected function make_file( $path, $content = 'x' ) {
 		if ( ! is_dir( dirname( $path ) ) ) {
+			for ( $new = dirname( $path ); ! is_dir( dirname( $new ) ); $new = dirname( $new ) ) {
+				continue; // Up to the first folder that does not exist yet.
+			}
+			$this->created[] = $new;
 			mkdir( dirname( $path ), 0755, true );
-			$this->created[] = dirname( $path );
 		}
 		file_put_contents( $path, $content );
 		$this->created[] = $path;

@@ -10,7 +10,7 @@ class AdminTest extends WP_Ajax_UnitTestCase {
 		parent::set_up();
 		$this->start_web();
 		$this->official_core();
-		foreach ( array( 'start', 'step', 'finish', 'fix' ) as $action ) {
+		foreach ( array( 'start', 'step', 'finish', 'fix', 'view' ) as $action ) {
 			add_action( 'wp_ajax_dmsc_' . $action, array( 'DMSC_Plugin', 'ajax_' . $action ) );
 		}
 	}
@@ -27,7 +27,7 @@ class AdminTest extends WP_Ajax_UnitTestCase {
 		$this->_last_response = '';
 		$_POST                = $post;
 		if ( $nonce ) {
-			$_POST['nonce'] = wp_create_nonce( 'dmsc_fix' === $action ? 'dmsc_fix' : 'dmsc_run' );
+			$_POST['nonce'] = wp_create_nonce( in_array( $action, array( 'dmsc_fix', 'dmsc_view' ), true ) ? $action : 'dmsc_run' );
 		}
 		$_REQUEST = $_POST;
 		try {
@@ -90,7 +90,7 @@ class AdminTest extends WP_Ajax_UnitTestCase {
 	}
 
 	public function actions() {
-		return array( array( 'dmsc_start' ), array( 'dmsc_step' ), array( 'dmsc_finish' ), array( 'dmsc_fix' ) );
+		return array( array( 'dmsc_start' ), array( 'dmsc_step' ), array( 'dmsc_finish' ), array( 'dmsc_fix' ), array( 'dmsc_view' ) );
 	}
 
 	/** @dataProvider actions */
@@ -116,6 +116,25 @@ class AdminTest extends WP_Ajax_UnitTestCase {
 		$path = $this->log_in_the_report();
 		$this->assertNull( $this->ajax( 'dmsc_fix', array( 'nonce' => wp_create_nonce( 'dmsc_run' ), 'id' => 'served-log', 'items' => array( md5( 'a.log' ) ) ), false ) );
 		$this->assertFileExists( $path );
+	}
+
+	public function test_file_shown_from_the_page() {
+		$this->login_as( 'administrator' );
+		$this->log_in_the_report();
+		file_put_contents( WP_CONTENT_DIR . '/dmsc-test/a.log', '<script>alert(1)</script>' );
+		$html = $this->page();
+		$this->assertStringContainsString( 'class="button-link dmsc-view" data-id="served-log" data-item="' . md5( 'a.log' ) . '"', $html );
+		$this->assertStringNotContainsString( 'alert(1)', $html, 'The content is loaded only on request.' );
+
+		$answer = $this->ajax( 'dmsc_view', array( 'id' => 'served-log', 'item' => md5( 'a.log' ) ) );
+		$this->assertSame( '<script>alert(1)</script>', $answer['data']['text'] );
+		$this->assertStringNotContainsString( '<script>', $this->_last_response, 'Not HTML even if opened directly.' );
+		$this->assertFalse( $this->ajax( 'dmsc_view', array( 'id' => 'served-log', 'item' => md5( 'b.log' ) ) )['success'] );
+	}
+
+	/** The page must use textContent: innerHTML would run what is in the file. */
+	public function test_the_script_never_inserts_html() {
+		$this->assertDoesNotMatchRegularExpression( '/innerHTML|outerHTML|insertAdjacentHTML|document\.write/', file_get_contents( DMSC_PLUGIN_DIR . '/assets/admin.js' ) );
 	}
 
 	public function test_only_administrators_see_the_page() {
